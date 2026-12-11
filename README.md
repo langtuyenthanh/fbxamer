@@ -19,6 +19,19 @@ Tham khảo: [Glow](https://github.com/dayanch96/Glow) (tính năng, cách injec
 
 > Trả lời, thả cảm xúc hay nhắn tin từ story **vẫn** khiến người đăng biết bạn đã xem.
 
+## Trạng thái với Facebook 589.0.0
+
+Hook đã xác nhận bằng class-dump (chưa thử trên máy):
+
+| Tính năng | Hook | Trạng thái |
+|---|---|---|
+| Ẩn danh story (mọi người) | `FBSnacksBucketsSeenStateManager` ×3, `FBSnacksUnifiedSeenStateMutator` ×3 | Có hook |
+| Không tự chuyển story | `FBSnacksViewerConfiguration -autoForwardDisabled` | Có hook |
+| Quảng cáo trong story | `FBSnacksAdsPaginatingFetcher` (không tải quảng cáo) | Có hook |
+| Ẩn ô đăng bài | `FBNewsFeedViewControllerConfiguration -shouldHideCreationBarAndPublisherBar` | Có hook |
+| Tải video / story | `VideoContainerView`, `FBVideoPlaybackItem` HD/SD, `FBSnacksViewerViewController` | Có hook |
+| Quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story, hỏi trước khi thích | — | **Chưa hỗ trợ** trên 589 (model cũ đã bị bỏ) |
+
 ## Ẩn danh story hoạt động thế nào
 
 Server chỉ biết bạn đã xem story khi app gửi tín hiệu "seen". Tín hiệu này giống nhau dù người đăng là bạn bè hay người lạ. fbxamer chặn tín hiệu ở hai lớp:

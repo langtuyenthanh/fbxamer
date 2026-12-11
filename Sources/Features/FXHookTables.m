@@ -14,27 +14,41 @@
 #import "FXHookEngine.h"
 #import "FXPrefs.h"
 
-// Gợi ý từ Facebook 589.0.0 (ipa-decrypt/fb.ipa, chỉ lấy từ chuỗi selector, CHƯA rõ thuộc class nào —
-// cần xác nhận bằng dump.yml hoặc "Quét class" trên máy trước khi thêm vào bảng):
-//   _attemptSendSeenStateAndHandleResponse:bucket:bucketToStoryCardIdFilters:idempotenceToken:
-//   markUnifiedThreadsAsSeenForBucket:bucket:idempotenceToken:
-//   setHasSeenBucketWithID:lastSeenThreadID:isLastIndex:
-//   protocol FBSnacksSeenStateWriting, FBSnacksUnifiedSeenStateMutatorWithSession,
-//   FBShortsStoriesUnitSeenStateReporter (story trong Reels), FBSnacksBucketsSeenStateManager (vẫn tồn tại)
-//   autoForwardDisabled (tham số khởi tạo viewer → dùng cho "không tự chuyển story")
+// Xác nhận bằng class-dump Facebook 589.0.0 (dump.yml).
+//
+// Luồng gửi "đã xem" story (cả khay feed, trang cá nhân, tìm kiếm, link, Page, story trong Reels
+// — FBShortsStoriesUnitSeenStateReporter cũng dùng FBSnacksBucketsSeenStateManager):
+//   FBSnacksViewerViewController / FBSnacksBucketViewController
+//     -> FBSnacksBucketsSeenStateManager  (_markThreadIDsAsSeenEarly / _sendSeenThreadIDs… / _sendThreadIDsAsSeen…)
+//       -> FBSnacksUnifiedSeenStateMutator (markUnifiedThreads… / _attemptSendSeenState…)
+//         -> _markThreadsAsSeen:fromBucket:…:completion:  (8 tham số, không hook được; đã chặn ở các tầng trên)
+//           -> GraphQL FBStoriesUnifiedThreadSeenStateMutation
+// Chỉ chặn tầng gửi lên server; trạng thái đã xem cục bộ (FBSnacksSurfaceAwareSeenStateWriter) giữ nguyên.
+// Không chặn markThreadsViewReceiptsAndLightweightReactionsAsSeen (đánh dấu đã đọc danh sách người xem story CỦA BẠN).
 static const FXHookSpec kFacebookHooks[] = {
     // ---- Story: chặn gửi "đã xem" -------------------------------------------------
-    // Từ facebook-no-ads (FB ~v307). Áp dụng cho mọi bucket (bạn bè/người lạ/Page)
-    // vì server chỉ biết "đã xem" qua lời gọi này. Cần bổ sung các đường gửi seen khác
-    // (trang cá nhân, tìm kiếm, link, Reels/Watch) sau khi dump bản FB hiện tại.
     { "FBSnacksBucketsSeenStateManager", "_sendSeenThreadIDsWithBucket:session:", FXKindSeen, "anonStory" },
+    { "FBSnacksBucketsSeenStateManager", "_sendThreadIDsAsSeenInViewerSession:", FXKindSeen, "anonStory" },
+    { "FBSnacksBucketsSeenStateManager", "_markThreadIDsAsSeenEarly:bucket:seenStateMutator:cardIdsFilters:", FXKindSeen, "anonStory" },
+    { "FBSnacksUnifiedSeenStateMutator", "markUnifiedThreadsAsSeenForBucket:bucket:idempotenceToken:", FXKindSeen, "anonStory" },
+    { "FBSnacksUnifiedSeenStateMutator", "markUnifiedThreadsAsSeenForViewerSession:idempotenceToken:bucketToStoryCardIdFilters:", FXKindSeen, "anonStory" },
+    { "FBSnacksUnifiedSeenStateMutator", "_attemptSendSeenStateAndHandleResponse:bucket:bucketToStoryCardIdFilters:idempotenceToken:", FXKindSeen, "anonStory" },
 
-    // ---- Quảng cáo / gợi ý trên bảng tin ----------------------------------------
-    { "FBMemNewsFeedEdge", "initWithFBTree:", FXKindFilterFeed, NULL },
-    { "FBMemFeedStory",    "initWithFBTree:", FXKindFilterFeed, NULL },
+    // ---- Story: không tự chuyển sang người khác ----------------------------------
+    { "FBSnacksViewerConfiguration", "autoForwardDisabled", FXKindReturnYES, "disableAutoNext" },
+
+    // ---- Quảng cáo trong story: không tải quảng cáo ------------------------------
+    { "FBSnacksAdsPaginatingFetcher", "fetchAdsForStoryWithRequestPayload:", FXKindNoop, "noAds" },
+    { "FBSnacksAdsPaginatingFetcher", "fetchAdsForStoryWithRequestPayloadAsync:", FXKindNoop, "noAds" },
+    { "FBSnacksAdsPaginatingFetcher", "preFetchAdsForStoryWithRequestPayloadAsync:", FXKindNoop, "noAds" },
+    { "FBSnacksAdsPaginatingFetcher", "loadNextPageWithPageSize:lastAdPos:lastGapZeroAdPos:relativeBucketIndex:", FXKindNoop, "noAds" },
 
     // ---- Bảng tin ----------------------------------------------------------------
-    { "FBNewsFeedViewControllerConfiguration", "shouldHideComposer", FXKindReturnYES, "hideComposer" },
+    // shouldHideComposer không còn trong 589; thay bằng thuộc tính mới.
+    { "FBNewsFeedViewControllerConfiguration", "shouldHideCreationBarAndPublisherBar", FXKindReturnYES, "hideComposer" },
+
+    // Chưa có điểm hook an toàn trong 589 (FBMemNewsFeedEdge/FBMemFeedStory không còn initWithFBTree:):
+    // quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story, hỏi trước khi thích.
 };
 
 void FXInstallTableHooks(void) {
@@ -45,12 +59,13 @@ void FXInstallTableHooks(void) {
 
 NSArray<NSString *> *FXVideoViewClassNames(void) {
     // View chứa video trên bảng tin/Reels để gắn nhấn giữ → tải.
-    return @[ @"VideoContainerView", @"FBVideoOverlayPluginComponentBackgroundView" ];
+    return @[ @"VideoContainerView", @"FBVideoOverlayPluginComponentBackgroundView",
+              @"FBHorizonVideoContainerView", @"FBShortsViewerImmersivePostCarouselVideoContainerView" ];
 }
 
 NSArray<NSString *> *FXStoryViewerPatterns(void) {
     // Chuỗi con trong tên class UIViewController của trình xem story.
-    return @[ @"SnacksViewer", @"SnacksViewController", @"StoryViewer", @"StoriesViewer", @"SnacksContainerViewController" ];
+    return @[ @"FBSnacksViewerViewController" ];
 }
 
 NSArray<NSString *> *FXReelsViewerPatterns(void) {
