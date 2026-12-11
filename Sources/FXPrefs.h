@@ -1,0 +1,36 @@
+#import <Foundation/Foundation.h>
+
+// Pref keys
+#define FXKeyAnonStory        @"anonStory"        // chặn gửi "đã xem" story (mọi người, kể cả người lạ)
+#define FXKeyMarkSeenButton   @"markSeenButton"   // nút con mắt "Đánh dấu đã xem" trong trình xem story
+#define FXKeyDisableAutoNext  @"disableAutoNext"  // không tự chuyển sang story người khác
+#define FXKeyNetGuard         @"netGuard"         // lớp 2: chặn request GraphQL seen qua NSURLSession
+#define FXKeyNetLogger        @"netLogger"        // ghi log friendly-name GraphQL
+#define FXKeySeenPatterns     @"seenPatterns"     // chuỗi, phân tách bằng dấu phẩy
+
+#define FXKeyNoAds            @"noAds"
+#define FXKeyNoPYMK           @"noPYMK"
+#define FXKeyNoSuggested      @"noSuggested"
+#define FXKeyNoReelsCarousel  @"noReelsCarousel"
+
+#define FXKeyDownloadVideo    @"downloadVideo"
+#define FXKeyDownloadStory    @"downloadStory"
+
+#define FXKeyHideComposer     @"hideComposer"
+#define FXKeyHideStoriesTray  @"hideStoriesTray"
+#define FXKeyLikeConfirm      @"likeConfirm"
+#define FXKeyAutoClearCache   @"autoClearCache"
+
+#define FXKeyWelcomeShown     @"welcomeShown"
+#define FXKeyCustomHooks      @"customHooksJSON"  // JSON hook bổ sung, nhập từ clipboard
+
+FOUNDATION_EXPORT NSString *const FXPrefsChangedNotification;
+
+FOUNDATION_EXPORT BOOL FXPrefBool(NSString *key);
+FOUNDATION_EXPORT void FXSetPrefBool(NSString *key, BOOL value);
+FOUNDATION_EXPORT NSString *FXPrefString(NSString *key);
+FOUNDATION_EXPORT void FXSetPrefString(NSString *key, NSString *value);
+FOUNDATION_EXPORT void FXResetPrefs(void);
+
+/// Thư mục Documents/fbxamer (log, export).
+FOUNDATION_EXPORT NSString *FXSupportDirectory(void);

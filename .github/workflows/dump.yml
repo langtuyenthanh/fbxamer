@@ -1,0 +1,111 @@
+name: Dump Facebook headers
+
+# Class-dump IPA Facebook đã giải mã để tìm đúng tên class/method cho FXHookTables.m.
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Link tải trực tiếp IPA Facebook ĐÃ GIẢI MÃ (để trống nếu dùng release tag bên dưới)"
+        required: false
+        default: ""
+        type: string
+      ipa_release_tag:
+        description: "Hoặc: tag của Release trong CHÍNH repo này có đính kèm file .ipa (dùng được với repo private)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: macos-latest
+    steps:
+      - name: Hide sensitive inputs
+        uses: levibostian/action-hide-sensitive-inputs@v1
+
+      - name: Install ipsw
+        run: brew install blacktop/tap/ipsw
+
+      - name: Download and unpack IPA
+        env:
+          IPA_URL: ${{ inputs.ipa_url }}
+          IPA_TAG: ${{ inputs.ipa_release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -n "$IPA_TAG" ]]; then
+            gh release download "$IPA_TAG" --repo "$GITHUB_REPOSITORY" --pattern "*.ipa" --output facebook.ipa
+          elif [[ -n "$IPA_URL" ]]; then
+            wget -q -O facebook.ipa "$IPA_URL"
+          else
+            echo "::error::Cần nhập ipa_url hoặc ipa_release_tag"; exit 1
+          fi
+          unzip -q facebook.ipa -d ipa
+          APP=$(ls -d ipa/Payload/*.app)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          FB_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          echo "FB_VERSION=$FB_VERSION" >> "$GITHUB_ENV"
+          echo "Facebook $FB_VERSION"
+
+      - name: Class-dump main binary and frameworks
+        run: |
+          mkdir -p dump
+          dump_one() {
+            local bin="$1" name="$2"
+            if otool -l "$bin" | grep -A4 LC_ENCRYPTION_INFO | grep -q "cryptid 1"; then
+              echo "::warning::$name còn mã hoá (cryptid 1) — IPA chưa được giải mã đầy đủ"
+            fi
+            ipsw class-dump "$bin" --headers --output "dump/$name" >/dev/null 2>&1 \
+              || ipsw class-dump "$bin" > "dump/$name.h" 2>/dev/null \
+              || echo "::warning::class-dump lỗi với $name"
+          }
+          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
+          dump_one "$APP/$EXE" "$EXE"
+          for fw in "$APP"/Frameworks/*.framework; do
+            n=$(basename "$fw" .framework)
+            [ -f "$fw/$n" ] && dump_one "$fw/$n" "$n"
+          done
+          du -sh dump
+
+      - name: Find candidates
+        run: |
+          {
+            echo "# Facebook $FB_VERSION"
+            echo
+            echo "## Story seen (ẩn danh story)"
+            grep -rnE "(Seen|MarkRead|markAsRead|Viewed)" dump | grep -iE "(stor|snack|bucket|viewer)" | head -n 2000
+            echo
+            echo "## Story auto-advance"
+            grep -rniE "(autoAdvance|advanceTo(Next)?Bucket|goToNextBucket|skipToNext)" dump | head -n 300
+            echo
+            echo "## Ads / sponsored"
+            grep -rnE "(isSponsored|sponsoredData|SponsoredData|AdStory|InstreamAd|isAd\b|adInfo)" dump | head -n 1500
+            echo
+            echo "## Feed edge / story models (initWithFBTree...)"
+            grep -rnE "initWithFBTree|FBMemNewsFeedEdge|FBMemFeedStory" dump | head -n 500
+            echo
+            echo "## PYMK / suggested / Reels units"
+            grep -rniE "(PeopleYouMayKnow|PYMK|SuggestedPost|Recommended|ReelsUnit|ReelsCarousel|ReelsTray)" dump | head -n 800
+            echo
+            echo "## Composer / stories tray"
+            grep -rniE "(shouldHideComposer|hideComposer|StoriesTray|storyTray)" dump | head -n 300
+            echo
+            echo "## Video playback (download)"
+            grep -rnE "(HDPlaybackURL|SDPlaybackURL|currentVideoPlaybackItem|playableUrl)" dump | head -n 500
+            echo
+            echo "## Story / Reels viewer view controllers"
+            grep -rhoE "@interface [A-Za-z0-9_]*(Snacks|Story|Stories|Reels|Shorts)[A-Za-z0-9_]*(ViewController|Viewer)[A-Za-z0-9_]* *:" dump | sort -u | head -n 500
+            echo
+            echo "## Like button"
+            grep -rnE "(LikeButton|likeButtonTapped|didTapLike|toggleLike)" dump | head -n 300
+          } > candidates.txt
+          wc -l candidates.txt
+          tar czf headers.tar.gz dump
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fb-${{ env.FB_VERSION }}-dump
+          path: |
+            candidates.txt
+            headers.tar.gz

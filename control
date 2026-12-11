@@ -1,0 +1,9 @@
+Package: com.fbxamer.tweak
+Name: fbxamer
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Facebook tweak: anonymous stories (everyone, incl. strangers), no ads, media download, feed tweaks.
+Maintainer: fbxamer
+Author: fbxamer
+Section: Tweaks
+Depends: firmware (>= 15.0)
