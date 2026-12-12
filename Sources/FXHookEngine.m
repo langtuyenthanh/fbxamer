@@ -44,7 +44,9 @@ typedef uintptr_t (*FXRawIMP)(id, SEL, uintptr_t, uintptr_t, uintptr_t, uintptr_
 
 static NSMutableArray<FXHookContext *> *gPending;      // chưa gắn được (class chưa nạp)
 static NSMutableArray<FXPendingCall *> *gSeenCalls;    // lời gọi "đã xem" bị giữ
+static NSMutableArray<dispatch_block_t> *gSeenBlocks;    // lời gọi seen tự hook, phát lại bằng block
 static BOOL gAllowThrough;
+static BOOL gLowLevelBlocked;
 static __thread BOOL tReplaying;
 
 static NSObject *FXLock(void) {
@@ -63,8 +65,22 @@ NSUInteger FXSeenPendingCount(void) {
 }
 
 void FXSeenClearPending(void) {
-    @synchronized (FXLock()) { [gSeenCalls removeAllObjects]; }
+    @synchronized (FXLock()) {
+        [gSeenCalls removeAllObjects];
+        [gSeenBlocks removeAllObjects];
+    }
 }
+
+void FXSeenEnqueueReplay(dispatch_block_t replay) {
+    if (!replay) return;
+    @synchronized (FXLock()) {
+        if (!gSeenBlocks) gSeenBlocks = [NSMutableArray array];
+        [gSeenBlocks addObject:[replay copy]];
+        if (gSeenBlocks.count > 300) [gSeenBlocks removeObjectAtIndex:0];
+    }
+}
+
+void FXSeenSetLowLevelBlocked(BOOL blocked) { gLowLevelBlocked = blocked; }
 
 static uintptr_t FXCallOrig(FXHookContext *ctx, id target, const uintptr_t *a) {
     return ((FXRawIMP)ctx.orig)(target, ctx.sel, a[0], a[1], a[2], a[3], a[4], a[5]);
@@ -84,13 +100,22 @@ static void FXReplay(FXPendingCall *call) {
 
 NSUInteger FXSeenReplayAll(void) {
     NSArray<FXPendingCall *> *calls;
+    NSArray<dispatch_block_t> *blocks;
     @synchronized (FXLock()) {
         calls = [gSeenCalls copy];
+        blocks = [gSeenBlocks copy];
         [gSeenCalls removeAllObjects];
+        [gSeenBlocks removeAllObjects];
     }
     for (FXPendingCall *c in calls) FXReplay(c);
-    FXLog(@"replayed %lu seen calls", (unsigned long)calls.count);
-    return calls.count;
+    BOOL prev = tReplaying;
+    tReplaying = YES;
+    for (dispatch_block_t b in blocks) {
+        @try { b(); } @catch (NSException *e) { FXLog(@"replay block failed: %@", e); }
+    }
+    tReplaying = prev;
+    FXLog(@"replayed %lu seen calls", (unsigned long)(calls.count + blocks.count));
+    return calls.count + blocks.count;
 }
 
 #pragma mark - Signature helpers
@@ -128,6 +153,7 @@ static NSString *FXKindName(FXHookKind k) {
         case FXKindFilterFeed: return @"feed";
         case FXKindConfirmLike: return @"confirm";
         case FXKindBlockAuto: return @"auto";
+        case FXKindSeenLocal: return @"seen-local";
     }
     return @"?";
 }
@@ -136,7 +162,7 @@ static BOOL FXKindFromName(NSString *name, FXHookKind *out) {
     NSDictionary *map = @{
         @"seen": @(FXKindSeen), @"noop": @(FXKindNoop), @"yes": @(FXKindReturnYES),
         @"ad": @(FXKindFilterAd), @"pymk": @(FXKindFilterPYMK), @"suggested": @(FXKindFilterSuggested),
-        @"reels": @(FXKindFilterReels), @"feed": @(FXKindFilterFeed), @"confirm": @(FXKindConfirmLike), @"auto": @(FXKindBlockAuto),
+        @"reels": @(FXKindFilterReels), @"feed": @(FXKindFilterFeed), @"confirm": @(FXKindConfirmLike), @"auto": @(FXKindBlockAuto), @"seen-local": @(FXKindSeenLocal),
     };
     NSNumber *n = map[name.lowercaseString];
     if (!n) return NO;
@@ -173,6 +199,14 @@ static FXPendingCall *FXCapture(FXHookContext *ctx, id self, const uintptr_t *a)
 
 static uintptr_t FXDispatch(FXHookContext *ctx, id self, uintptr_t *a) {
     switch (ctx.kind) {
+        case FXKindSeenLocal:
+            // Tầng trên: cập nhật trạng thái đã xem trên máy (viền story mất đi) rồi mới gọi xuống tầng gửi.
+            // Chỉ cho chạy khi tầng gửi đã bị chặn chắc chắn; nếu không, chặn luôn ở đây như trước.
+            if (FXPrefBool(FXKeyStoryLocalSeen) && gLowLevelBlocked) {
+                if (FXSeenShouldBlock()) FXLog(@"local seen: %@ %@", ctx.className, ctx.selectorName);
+                return FXCallOrig(ctx, self, a);
+            }
+            // fall through
         case FXKindSeen: {
             if (!FXPrefOn(ctx) || FXSeenAllowThrough()) return FXCallOrig(ctx, self, a);
             if (ctx.replayable) {

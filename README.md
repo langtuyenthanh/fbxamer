@@ -9,9 +9,9 @@ Tham khảo: [Glow](https://github.com/dayanch96/Glow) (tính năng, cách injec
 
 | Nhóm | Tính năng |
 |---|---|
-| Story | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn hay chưa theo dõi, Page. Có nút 👁 "Đánh dấu đã xem" (hỏi xác nhận trước khi gửi), và không tự chuyển sang story người khác (bật sẵn) |
-| Quảng cáo | Chặn quảng cáo trên bảng tin, Reels, story và video. Ẩn "Những người bạn có thể biết", bài viết gợi ý và băng chuyền Reels |
-| Tải xuống | Nút ⬇︎ nổi ở cạnh phải khi xem Reels/video toàn màn hình. Nhấn giữ video trên bảng tin hoặc Reels để tải bản HD/SD. Nút ⬇︎ trong trình xem story để lưu ảnh hoặc video vào Ảnh |
+| Story | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn hay chưa theo dõi, Page. Viền xanh trên avatar vẫn mất sau khi xem (chỉ đánh dấu trên máy). Có nút 👁 "Đánh dấu đã xem" (hỏi xác nhận trước khi gửi), và không tự chuyển sang story người khác (bật sẵn) |
+| Quảng cáo | Ẩn bài "Được tài trợ" trên bảng tin, chặn quảng cáo trong story. Ẩn "Những người bạn có thể biết", bài viết gợi ý và băng chuyền Reels |
+| Tải xuống | Nút ⬇︎ nổi ở cạnh phải khi xem Reels/video toàn màn hình: bấm là tải ngay bản tốt nhất (HD > SD > DASH ghép hình + tiếng). Nhấn giữ video trên bảng tin hoặc Reels để tải bản HD/SD. Nút ⬇︎ trong trình xem story để lưu ảnh hoặc video vào Ảnh |
 | Sideload | Giữ đăng nhập sau khi tắt app: chuyển keychain access group và app group container của Meta sang của bản đã ký |
 | Bảng tin | Ẩn ô "Bạn đang nghĩ gì?", ẩn khay story, **hỏi trước khi thích** (bài viết, video, Reels; bật sẵn), xoá cache |
 | Nâng cao | Trạng thái hook, quét class ngay trên máy, nhập hook mới từ clipboard mà không cần build lại, bộ chặn seen qua mạng, log GraphQL |
@@ -26,15 +26,16 @@ Hook đã xác nhận bằng class-dump (chưa thử trên máy):
 
 | Tính năng | Hook | Trạng thái |
 |---|---|---|
-| Ẩn danh story (mọi người) | `FBSnacksBucketsSeenStateManager` ×3, `FBSnacksUnifiedSeenStateMutator` ×3 | Có hook |
+| Ẩn danh story (mọi người) | Chặn gửi: `FBSnacksBucketsSeenStateManager` ×2, `FBSnacksUnifiedSeenStateMutator -_markThreadsAsSeen:…:completion:` (8 tham số, hook riêng). Cho chạy để mất viền trên máy (`seen-local`): `markUnifiedThreads…` ×2, `_attemptSendSeenState…`, `_markThreadIDsAsSeenEarly…`, chỉ khi hook gửi đã gắn được | Có hook |
 | Không tự chuyển story | `FBSnacksViewerConfiguration -autoForwardDisabled`, `FBSnacksViewerBucketsNavigator -_advanceToNextBucketIfPossibleWithNavigationAction:` (chặn khi không có thao tác chạm trong ~1 giây) | Có hook |
 | Quảng cáo trong story | `FBSnacksAdsPaginatingFetcher` (không tải quảng cáo) | Có hook |
 | Ẩn ô đăng bài | `FBNewsFeedViewControllerConfiguration -shouldHideCreationBarAndPublisherBar` | Có hook |
-| Tải video / story | `VideoContainerView`, `FBVideoPlaybackItem` HD/SD, `FBSnacksViewerViewController` | Có hook |
+| Tải video / story | `VideoContainerView`, `FBVideoPlaybackItem`/`FNFVideoPlaybackItem` HD/SD/DASH, ghi nhận bộ phát qua `-currentVideoPlaybackItem` (`FBVideoPlaybackController`, `FNFVideoPlaybackController`, `FBSnacksVideoManager`) | Có hook |
+| Ẩn "Được tài trợ" | `FBUnifiedImpressionComponentBackingView -alv2_isSponsored` → ẩn và thu ô bảng tin | Có hook (chưa thử trên máy) |
 | Nút tải Reels | Theo dõi view video toàn màn hình (cùng class với nhấn giữ) | Có hook |
 | Giữ đăng nhập | fishhook `SecItem*`, `NSFileManager -containerURLForSecurityApplicationGroupIdentifier:` | Có hook |
 | Hỏi trước khi thích | `CKComponentGestureActionForwarder -handleGesture:`, `UIControl -sendAction:to:forEvent:`; nhận diện nút Thích theo tên class/component/nhãn trợ năng | Có hook (chưa thử trên máy; dùng *Ghi log thao tác chạm* để dò nếu chưa bắt được) |
-| Quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story | — | **Chưa hỗ trợ** trên 589 (model cũ đã bị bỏ) |
+| Quảng cáo trong Reels, PYMK, bài gợi ý, khay story | — | **Chưa hỗ trợ** trên 589 (model cũ đã bị bỏ) |
 
 ## Ẩn danh story hoạt động thế nào
 
@@ -70,7 +71,7 @@ Vào Cài đặt fbxamer → Nâng cao:
    ```json
    [{"cls":"FBSnacksBucketsSeenStateManager","sel":"_sendSeenThreadIDsWithBucket:session:","kind":"seen","pref":"anonStory"}]
    ```
-   `kind` có thể là: `seen`, `noop`, `yes`, `ad`, `pymk`, `suggested`, `reels`, `feed`, `confirm`, `auto` (bỏ qua lời gọi khi người dùng không chạm màn hình).
+   `kind` có thể là: `seen`, `seen-local`, `noop`, `yes`, `ad`, `pymk`, `suggested`, `reels`, `feed`, `confirm`, `auto` (bỏ qua lời gọi khi người dùng không chạm màn hình).
 3. Bật **Ghi log GraphQL**, xem vài story, rồi chọn **Xuất log**. Các dòng `[net] … <friendly-name>` cho biết tên mutation seen. Thêm tên đó vào **Mẫu tên mutation seen**.
 
 ## Kiểm thử ẩn danh

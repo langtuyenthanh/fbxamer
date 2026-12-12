@@ -27,6 +27,7 @@ __attribute__((constructor)) static void FXInit(void) {
         FXInstallVideoLongPress();
         FXInstallReelsButton();
         FXInstallLikeConfirm();
+        FXInstallFeedAds();
         FXInstallSettingsEntry();
     }
 }

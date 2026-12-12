@@ -19,11 +19,16 @@ FOUNDATION_EXPORT void FXInstallViewerOverlay(void);
 FOUNDATION_EXPORT void FXInstallVideoLongPress(void);
 /// Tìm media hiển thị trong `root` và hiện menu tải xuống.
 FOUNDATION_EXPORT void FXPresentDownloadMenu(UIView *root, UIView *sourceView);
+/// Tải ngay bản tốt nhất (HD > SD > DASH > ảnh), không hiện menu.
+FOUNDATION_EXPORT void FXDownloadBestMedia(UIView *root, UIView *sourceView);
 
 // Nút ⬇︎ nổi khi đang xem Reels / video toàn màn hình.
 FOUNDATION_EXPORT void FXInstallReelsButton(void);
 /// Gọi từ hook didMoveToWindow của view video để nút Reels biết view nào đang có.
 FOUNDATION_EXPORT void FXTrackVideoView(UIView *view);
+
+// Ẩn bài "Được tài trợ" trên bảng tin.
+FOUNDATION_EXPORT void FXInstallFeedAds(void);
 
 // Hỏi xác nhận trước khi Thích.
 FOUNDATION_EXPORT void FXInstallLikeConfirm(void);

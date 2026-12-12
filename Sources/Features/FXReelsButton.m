@@ -3,7 +3,7 @@
 // Không dựa vào tên view controller của Reels (đổi liên tục giữa các bản Facebook). Thay vào đó
 // theo dõi các view video mà nhấn giữ để tải đã dùng được (FXVideoViewClassNames), và hiện nút
 // khi một view như vậy chiếm gần trọn màn hình, nằm trong màn hình đang hiển thị trên cùng.
-// Bấm nút = giống hệt nhấn giữ video: FXPresentDownloadMenu(view video đó).
+// Bấm nút = tải ngay bản tốt nhất (HD > SD > DASH), không hiện menu.
 
 #import "FXFeatures.h"
 #import "FXCompat.h"
@@ -57,7 +57,7 @@ static UIView *FXFindFullScreenVideo(UIWindow *win) {
 - (void)tap:(UIButton *)sender {
     UIView *video = gCurrentVideo;
     if (!video) return;
-    FXPresentDownloadMenu(video, video);
+    FXDownloadBestMedia(video, video);
 }
 - (void)tick:(NSTimer *)timer {
     UIWindow *win = FXKeyWindow();

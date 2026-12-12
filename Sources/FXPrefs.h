@@ -2,6 +2,7 @@
 
 // Pref keys
 #define FXKeyAnonStory        @"anonStory"        // chặn gửi "đã xem" story (mọi người, kể cả người lạ)
+#define FXKeyStoryLocalSeen   @"storyLocalSeen"   // vẫn đánh dấu đã xem TRÊN MÁY (mất viền xanh) nhưng không gửi lên server
 #define FXKeyMarkSeenButton   @"markSeenButton"   // nút con mắt "Đánh dấu đã xem" trong trình xem story
 #define FXKeyDisableAutoNext  @"disableAutoNext"  // không tự chuyển sang story người khác
 #define FXKeyNetGuard         @"netGuard"         // lớp 2: chặn request GraphQL seen qua NSURLSession
