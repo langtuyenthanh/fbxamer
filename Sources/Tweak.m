@@ -20,6 +20,8 @@ __attribute__((constructor)) static void FXInit(void) {
 
         // Lớp 1: hook model/manager của Facebook theo bảng (seen, quảng cáo, bảng tin).
         FXInstallTableHooks();
+        // Viền story trên máy: gắn chồng lên hook seen của bảng, nên phải sau FXInstallTableHooks.
+        FXInstallStoryRing();
         // Lớp 2: chặn mutation seen qua NSURLSession + logger.
         FXInstallNetGuard();
         // UI: nút trong trình xem story, nút tải Reels, nhấn giữ video, lối vào cài đặt.

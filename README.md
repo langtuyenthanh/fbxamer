@@ -9,7 +9,7 @@ Tham khảo: [Glow](https://github.com/dayanch96/Glow) (tính năng, cách injec
 
 | Nhóm | Tính năng |
 |---|---|
-| Story | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn hay chưa theo dõi, Page. Viền xanh trên avatar vẫn mất sau khi xem (chỉ đánh dấu trên máy). Có nút 👁 "Đánh dấu đã xem" (hỏi xác nhận trước khi gửi), và không tự chuyển sang story người khác (bật sẵn) |
+| Story | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn hay chưa theo dõi, Page. Viền xanh trên avatar vẫn mất sau khi xem, kể cả người lạ (chỉ đánh dấu trên máy). Có nút 👁 "Đánh dấu đã xem" (hỏi xác nhận trước khi gửi), và không tự chuyển sang story người khác (bật sẵn) |
 | Quảng cáo | Ẩn bài "Được tài trợ" trên bảng tin, chặn quảng cáo trong story. Ẩn "Những người bạn có thể biết", bài viết gợi ý và băng chuyền Reels |
 | Tải xuống | Nút ⬇︎ nổi ở cạnh phải khi xem Reels/video toàn màn hình: bấm là tải ngay bản tốt nhất (HD > SD > DASH ghép hình + tiếng). Nhấn giữ video trên bảng tin hoặc Reels để tải bản HD/SD. Nút ⬇︎ trong trình xem story để lưu ảnh hoặc video vào Ảnh |
 | Sideload | Giữ đăng nhập sau khi tắt app: chuyển keychain access group và app group container của Meta sang của bản đã ký |
@@ -26,12 +26,13 @@ Hook đã xác nhận bằng class-dump (chưa thử trên máy):
 
 | Tính năng | Hook | Trạng thái |
 |---|---|---|
-| Ẩn danh story (mọi người) | Chặn gửi: `FBSnacksBucketsSeenStateManager` ×2, `FBSnacksUnifiedSeenStateMutator -_markThreadsAsSeen:…:completion:` (8 tham số, hook riêng). Cho chạy để mất viền trên máy (`seen-local`): `markUnifiedThreads…` ×2, `_attemptSendSeenState…`, `_markThreadIDsAsSeenEarly…`, chỉ khi hook gửi đã gắn được | Có hook |
+| Ẩn danh story (mọi người) | Chặn gửi: `FBSnacksBucketsSeenStateManager` ×3, `FBSnacksUnifiedSeenStateMutator` ×3 và `-_markThreadsAsSeen:…:completion:` (8 tham số, hook riêng) | Có hook (đã thử trên máy) |
+| Bỏ viền story đã xem (người lạ) | Ghi lại bucket bị chặn ở `_sendSeenThreadIDsWithBucket:session:`; khi trình xem khuất đi, gọi `FBSnacksBucket -setIsSeen:` và `-setHasSeenBucketWithID:lastSeenThreadID:isLastIndex:` (`FBSnacksSurfaceAwareSeenStateWriter`, `FBSnacksBucketSeenStateTracker`) — chỉ trên máy | Có hook (chưa thử trên máy) |
 | Không tự chuyển story | `FBSnacksViewerConfiguration -autoForwardDisabled`, `FBSnacksViewerBucketsNavigator -_advanceToNextBucketIfPossibleWithNavigationAction:` (chặn khi không có thao tác chạm trong ~1 giây) | Có hook |
 | Quảng cáo trong story | `FBSnacksAdsPaginatingFetcher` (không tải quảng cáo) | Có hook |
 | Ẩn ô đăng bài | `FBNewsFeedViewControllerConfiguration -shouldHideCreationBarAndPublisherBar` | Có hook |
 | Tải video / story | `VideoContainerView`, `FBVideoPlaybackItem`/`FNFVideoPlaybackItem` HD/SD/DASH, ghi nhận bộ phát qua `-currentVideoPlaybackItem` (`FBVideoPlaybackController`, `FNFVideoPlaybackController`, `FBSnacksVideoManager`) | Có hook |
-| Ẩn "Được tài trợ" | `FBUnifiedImpressionComponentBackingView -alv2_isSponsored` → ẩn và thu ô bảng tin | Có hook (chưa thử trên máy) |
+| Ẩn "Được tài trợ" | `-alv2_isSponsored`/`-isAd` của `FBStoryImpressionableView`, `FBMerlinALv2ImpressionableBackingView`, `FBUnifiedImpressionComponentBackingView`, và quét ô đang hiển thị của `FBNewsFeedCollectionView` → ẩn và thu ô | Có hook (chưa thử trên máy) |
 | Nút tải Reels | Theo dõi view video toàn màn hình (cùng class với nhấn giữ) | Có hook |
 | Giữ đăng nhập | fishhook `SecItem*`, `NSFileManager -containerURLForSecurityApplicationGroupIdentifier:` | Có hook |
 | Hỏi trước khi thích | `CKComponentGestureActionForwarder -handleGesture:`, `UIControl -sendAction:to:forEvent:`; nhận diện nút Thích theo tên class/component/nhãn trợ năng | Có hook (chưa thử trên máy; dùng *Ghi log thao tác chạm* để dò nếu chưa bắt được) |

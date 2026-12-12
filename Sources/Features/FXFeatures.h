@@ -27,6 +27,11 @@ FOUNDATION_EXPORT void FXInstallReelsButton(void);
 /// Gọi từ hook didMoveToWindow của view video để nút Reels biết view nào đang có.
 FOUNDATION_EXPORT void FXTrackVideoView(UIView *view);
 
+// Bỏ viền story đã xem trên máy (không gửi seen).
+FOUNDATION_EXPORT void FXInstallStoryRing(void);
+FOUNDATION_EXPORT void FXStoryRingNoteViewController(UIViewController *vc);
+FOUNDATION_EXPORT void FXStoryRingFlush(void);
+
 // Ẩn bài "Được tài trợ" trên bảng tin.
 FOUNDATION_EXPORT void FXInstallFeedAds(void);
 
