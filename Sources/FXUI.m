@@ -61,8 +61,18 @@ void FXAlert(NSString *title, NSString *message) {
 }
 
 void FXConfirm(NSString *title, NSString *confirmTitle, dispatch_block_t onConfirm) {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:FXL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    FXConfirmWithMessage(title, nil, confirmTitle, onConfirm);
+}
+
+void FXConfirmWithMessage(NSString *title, NSString *message, NSString *confirmTitle, dispatch_block_t onConfirm) {
+    FXConfirmFull(title, message, confirmTitle, onConfirm, nil);
+}
+
+void FXConfirmFull(NSString *title, NSString *message, NSString *confirmTitle, dispatch_block_t onConfirm, dispatch_block_t onCancel) {
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:FXL(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+        if (onCancel) onCancel();
+    }]];
     [ac addAction:[UIAlertAction actionWithTitle:confirmTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         if (onConfirm) onConfirm();
     }]];

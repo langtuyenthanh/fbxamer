@@ -1,6 +1,8 @@
-// Nút nổi trong trình xem story / Reels:
+// Nút nổi trong trình xem story:
 //   ⬇︎  tải ảnh/video đang hiển thị
-//   👁  "Đánh dấu đã xem": phát lại các lời gọi seen đã bị giữ và cho phép gửi seen cho tới khi đóng trình xem.
+//   👁  "Đánh dấu đã xem": hỏi xác nhận, rồi phát lại các lời gọi seen đã bị giữ và cho phép gửi seen
+//       cho tới khi đóng trình xem.
+// Reels dùng nút nổi riêng (FXReelsButton.m).
 
 #import "FXFeatures.h"
 #import "FXCompat.h"
@@ -9,9 +11,9 @@
 #import "FXL10n.h"
 #import "FXUI.h"
 
-static const NSInteger kFXOverlayTag = 0xF8A3E5;
+static const NSInteger kFXOverlayTag = FX_OVERLAY_TAG;
 
-typedef NS_ENUM(NSInteger, FXViewerType) { FXViewerNone = 0, FXViewerStory, FXViewerReels };
+typedef NS_ENUM(NSInteger, FXViewerType) { FXViewerNone = 0, FXViewerStory };
 
 static BOOL FXNameMatches(NSString *name, NSArray<NSString *> *patterns) {
     for (NSString *p in patterns) {
@@ -23,7 +25,6 @@ static BOOL FXNameMatches(NSString *name, NSArray<NSString *> *patterns) {
 static FXViewerType FXViewerTypeFor(UIViewController *vc) {
     NSString *name = NSStringFromClass([vc class]);
     if (FXNameMatches(name, FXStoryViewerPatterns())) return FXViewerStory;
-    if (FXNameMatches(name, FXReelsViewerPatterns())) return FXViewerReels;
     return FXViewerNone;
 }
 
@@ -53,10 +54,18 @@ static BOOL FXHasViewerAncestor(UIViewController *vc) {
 }
 
 - (void)markSeen:(UIButton *)sender {
-    FXSeenSetAllowThrough(YES);
-    NSUInteger n = FXSeenReplayAll();
-    FXToast(n ? [NSString stringWithFormat:FXL(@"MarkedSeen"), (unsigned long)n] : FXL(@"MarkSeenArmed"));
-    sender.tintColor = UIColor.systemGreenColor;
+    if (FXSeenAllowThrough()) {
+        FXToast(FXL(@"MarkSeenAlready"));
+        return;
+    }
+    // Hỏi trước: bấm nhầm sẽ để lộ việc đã xem và không thể hoàn tác.
+    __weak UIButton *weakSender = sender;
+    FXConfirmWithMessage(FXL(@"MarkSeen.Confirm.Title"), FXL(@"MarkSeen.Confirm.Msg"), FXL(@"MarkSeen"), ^{
+        FXSeenSetAllowThrough(YES);
+        NSUInteger n = FXSeenReplayAll();
+        FXToast(n ? [NSString stringWithFormat:FXL(@"MarkedSeen"), (unsigned long)n] : FXL(@"MarkSeenArmed"));
+        weakSender.tintColor = UIColor.systemGreenColor;
+    });
 }
 @end
 
@@ -79,9 +88,7 @@ static void FXAttachOverlay(UIViewController *vc, FXViewerType type) {
     if (!view.window || [view viewWithTag:kFXOverlayTag]) return;
 
     NSMutableArray<UIView *> *buttons = [NSMutableArray array];
-    BOOL wantDownload = (type == FXViewerStory && FXPrefBool(FXKeyDownloadStory)) ||
-                        (type == FXViewerReels && FXPrefBool(FXKeyDownloadVideo));
-    if (wantDownload) [buttons addObject:FXOverlayButton(@"arrow.down.circle", @selector(download:))];
+    if (FXPrefBool(FXKeyDownloadStory)) [buttons addObject:FXOverlayButton(@"arrow.down.circle", @selector(download:))];
     if (type == FXViewerStory && FXPrefBool(FXKeyAnonStory) && FXPrefBool(FXKeyMarkSeenButton)) {
         [buttons addObject:FXOverlayButton(@"eye", @selector(markSeen:))];
     }
