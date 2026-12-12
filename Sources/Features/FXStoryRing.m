@@ -56,6 +56,56 @@ static id FXLastOf(id collection) {
     return nil;
 }
 
+/// ID chuỗi của một thread (story card), ví dụ "UzpfSVNDOj…".
+static NSString *FXThreadIDOf(id thread) {
+    if ([thread isKindOfClass:[NSString class]]) return thread;
+    for (NSString *k in @[@"threadID", @"threadId", @"storyThreadID", @"id", @"identifier", @"storyID", @"cardID", @"strongID"]) {
+        id v = FXSafeObject(thread, k);
+        if ([v isKindOfClass:[NSString class]] && [v length]) return v;
+    }
+    return nil;
+}
+
+/// Thread cuối cùng của bucket (để đánh dấu cả bucket đã xem). Thử các tên thuộc tính thường gặp.
+static NSString *FXLastThreadIDOfBucket(id bucket) {
+    for (NSString *k in @[@"threads", @"threadIDs", @"threadIds", @"storyThreads", @"cards", @"storyCards",
+                          @"orderedThreads", @"unseenThreads", @"allThreads"]) {
+        id coll = FXSafeObject(bucket, k);
+        id last = FXLastOf(coll);
+        if (!last && [coll respondsToSelector:@selector(lastObject)]) last = [coll lastObject];
+        NSString *tid = FXThreadIDOf(last);
+        if (tid) return tid;
+    }
+    for (NSString *k in @[@"lastThreadID", @"latestThreadID", @"lastThreadId", @"latestThreadId"]) {
+        id v = FXSafeObject(bucket, k);
+        if ([v isKindOfClass:[NSString class]] && [v length]) return v;
+    }
+    return nil;
+}
+
+/// Ghi một lần vào log các thuộc tính của class bucket có tên liên quan tới thread (để tìm đúng accessor).
+static void FXLogBucketShape(id bucket) {
+    static NSMutableSet *logged;
+    NSString *name = NSStringFromClass([bucket class]);
+    if (!logged) logged = [NSMutableSet set];
+    if ([logged containsObject:name]) return;
+    [logged addObject:name];
+    NSMutableArray *props = [NSMutableArray array];
+    for (Class c = [bucket class]; c && c != [NSObject class]; c = class_getSuperclass(c)) {
+        unsigned int n = 0;
+        objc_property_t *list = class_copyPropertyList(c, &n);
+        for (unsigned int i = 0; i < n; i++) {
+            NSString *pn = @(property_getName(list[i]));
+            NSString *l = pn.lowercaseString;
+            if ([l containsString:@"thread"] || [l containsString:@"card"] || [l containsString:@"stor"] || [l containsString:@"seen"]) {
+                [props addObject:[NSString stringWithFormat:@"%@ %s", pn, property_getAttributes(list[i])]];
+            }
+        }
+        free(list);
+    }
+    FXLog(@"ring: bucket class %@ props: %@", name, [props componentsJoinedByString:@" | "]);
+}
+
 #pragma mark - Hooks
 
 static IMP oSendSeen;
@@ -100,8 +150,10 @@ static void FXTryRingHooks(void) {
                     NSString *bid = FXBucketID(bucket);
                     id thread = nil;
                     if ([self respondsToSelector:unsentSel]) {
-                        @try { thread = FXLastOf(((id (*)(id, SEL, id))objc_msgSend)(self, unsentSel, bucket)); } @catch (__unused NSException *e) {}
+                        @try { thread = FXThreadIDOf(FXLastOf(((id (*)(id, SEL, id))objc_msgSend)(self, unsentSel, bucket))); } @catch (__unused NSException *e) {}
                     }
+                    if (!thread) thread = FXLastThreadIDOfBucket(bucket);
+                    if (!thread) FXLogBucketShape(bucket);
                     if (bid) {
                         @synchronized (FXRingLock()) {
                             if (!gPending) gPending = [NSMutableDictionary dictionary];
@@ -152,7 +204,7 @@ void FXStoryRingFlush(void) {
     for (NSString *bid in pending) {
         if ([written containsObject:bid]) continue; // Facebook đã tự đánh dấu (story bạn bè)
         id bucket = pending[bid][@"bucket"];
-        id thread = pending[bid][@"thread"];
+        id thread = pending[bid][@"thread"] ?: FXLastThreadIDOfBucket(bucket);
         @try {
             if ([bucket respondsToSelector:setIsSeen]) ((void (*)(id, SEL, BOOL))objc_msgSend)(bucket, setIsSeen, YES);
             if (thread) {

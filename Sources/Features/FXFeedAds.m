@@ -36,10 +36,54 @@ static NSMutableSet<NSIndexPath *> *FXCollapsedSet(UICollectionView *cv, BOOL cr
     return s;
 }
 
+/// Delegate của bảng tin là FBNavigationScrollViewDelegateProxy (chuyển tiếp message). Tìm object thật
+/// cài đặt sizeForItemAtIndexPath: qua forwardingTargetForSelector: hoặc các ivar của proxy.
+static id FXRealSizeDelegate(id delegate, SEL sel) {
+    if (!delegate) return nil;
+    if (class_getInstanceMethod(object_getClass(delegate), sel)) return delegate;
+    @try {
+        id fwd = [delegate respondsToSelector:@selector(forwardingTargetForSelector:)] ? [delegate forwardingTargetForSelector:sel] : nil;
+        if (fwd && fwd != delegate && class_getInstanceMethod(object_getClass(fwd), sel)) return fwd;
+    } @catch (__unused NSException *e) {}
+    for (Class c = object_getClass(delegate); c && c != [NSObject class] && c != [NSProxy class]; c = class_getSuperclass(c)) {
+        unsigned int n = 0;
+        Ivar *ivars = class_copyIvarList(c, &n);
+        id found = nil;
+        for (unsigned int i = 0; i < n && !found; i++) {
+            const char *t = ivar_getTypeEncoding(ivars[i]);
+            if (!t || t[0] != '@' || t[1] == '?') continue;
+            id v = object_getIvar(delegate, ivars[i]);
+            NSMutableArray *candidates = [NSMutableArray array];
+            if ([v isKindOfClass:[NSArray class]] || [v isKindOfClass:[NSSet class]] || [v isKindOfClass:[NSOrderedSet class]]) {
+                for (id o in v) [candidates addObject:o];
+            } else if ([v isKindOfClass:[NSHashTable class]]) {
+                [candidates addObjectsFromArray:((NSHashTable *)v).allObjects];
+            } else if ([v isKindOfClass:[NSPointerArray class]]) {
+                [candidates addObjectsFromArray:((NSPointerArray *)v).allObjects];
+            } else if (v) {
+                [candidates addObject:v];
+            }
+            for (id o in candidates) {
+                if (o != delegate && class_getInstanceMethod(object_getClass(o), sel)) { found = o; break; }
+            }
+        }
+        free(ivars);
+        if (found) return found;
+    }
+    return nil;
+}
+
 static void FXHookSizeForItem(UICollectionView *cv) {
-    id delegate = cv.delegate;
     SEL sel = @selector(collectionView:layout:sizeForItemAtIndexPath:);
-    if (!delegate) return;
+    id delegate = FXRealSizeDelegate(cv.delegate, sel);
+    if (!delegate) {
+        static BOOL logged;
+        if (!logged) {
+            logged = YES;
+            FXLog(@"ads: no sizeForItemAtIndexPath target behind %@ — chỉ ẩn, không thu ô", NSStringFromClass([cv.delegate class]));
+        }
+        return;
+    }
     Class cls = object_getClass(delegate);
     NSString *name = NSStringFromClass(cls);
     if (!gSizeHookedClasses) gSizeHookedClasses = [NSMutableSet set];
@@ -140,19 +184,64 @@ static void FXTryImpressionHooks(void) {
 
 #pragma mark - B. Quét ô đang hiển thị của bảng tin
 
+static NSUInteger gDiagCells;
+
+static BOOL FXTextIsSponsored(NSString *s) {
+    // Chỉ khớp nhãn ngắn đúng chữ (dòng phụ dưới tên trang), không khớp nội dung bài viết có chữ này.
+    if (![s isKindOfClass:[NSString class]] || s.length > 40) return NO;
+    NSString *t = [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    for (NSString *p in @[@"Được tài trợ", @"Sponsored"]) {
+        if ([t caseInsensitiveCompare:p] == NSOrderedSame) return YES;
+        if ([t hasPrefix:[p stringByAppendingString:@" ·"]] || [t hasPrefix:[p stringByAppendingString:@"\u00a0·"]]) return YES;
+    }
+    return NO;
+}
+
+/// Tìm dấu hiệu quảng cáo trong một ô: view trả lời alv2_isSponsored/isAd = YES, component ComponentKit
+/// có tên chứa "Sponsored", hoặc nhãn "Được tài trợ"/"Sponsored". Ghi log chẩn đoán cho vài chục ô đầu.
 static BOOL FXScanCellForAd(UICollectionViewCell *cell, NSString **why) {
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:cell];
-    NSUInteger budget = 400;
-    while (queue.count && budget--) {
+    NSUInteger budget = 500;
+    BOOL diag = gDiagCells < 40;
+    NSMutableArray *responders = diag ? [NSMutableArray array] : nil;
+    NSMutableArray *hints = diag ? [NSMutableArray array] : nil;
+    BOOL found = NO;
+    while (queue.count && budget-- && !found) {
         UIView *v = queue.firstObject;
         [queue removeObjectAtIndex:0];
-        if (v != cell && FXViewSaysSponsored(v)) {
-            if (why) *why = NSStringFromClass([v class]);
-            return YES;
+        if (v != cell) {
+            BOOL yes = NO;
+            if (FXSafeBool(v, @"alv2_isSponsored", &yes)) {
+                if (diag && responders.count < 6) [responders addObject:[NSString stringWithFormat:@"%@=%d", NSStringFromClass([v class]), yes]];
+                if (yes) { found = YES; if (why) *why = [NSStringFromClass([v class]) stringByAppendingString:@".alv2_isSponsored"]; }
+            }
+            if (!found && FXSafeBool(v, @"isAd", &yes) && yes) {
+                found = YES;
+                if (why) *why = [NSStringFromClass([v class]) stringByAppendingString:@".isAd"];
+            }
+            if (!found) {
+                id comp = FXSafeObject(v, @"ck_component");
+                NSString *cn = comp ? NSStringFromClass([comp class]) : nil;
+                if (cn && [cn rangeOfString:@"Sponsor" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                    found = YES;
+                    if (why) *why = [@"component " stringByAppendingString:cn];
+                } else if (diag && cn && hints.count < 4 && ([cn containsString:@"Ad"] || [cn containsString:@"Header"])) {
+                    [hints addObject:cn];
+                }
+            }
+            if (!found && FXTextIsSponsored(v.accessibilityLabel)) {
+                found = YES;
+                if (why) *why = [NSString stringWithFormat:@"label of %@", NSStringFromClass([v class])];
+            }
         }
         [queue addObjectsFromArray:v.subviews];
     }
-    return NO;
+    if (diag && (responders.count || hints.count || found)) {
+        gDiagCells++;
+        FXLog(@"ads: cell %@ ad=%d impression=[%@] components=[%@]", NSStringFromClass([cell class]), found,
+              [responders componentsJoinedByString:@", "], [hints componentsJoinedByString:@", "]);
+    }
+    return found;
 }
 
 static void FXScanFeed(UICollectionView *cv) {
