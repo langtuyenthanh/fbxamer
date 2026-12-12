@@ -9,13 +9,14 @@ Tham khảo: [Glow](https://github.com/dayanch96/Glow) (tính năng, cách injec
 
 | Nhóm | Tính năng |
 |---|---|
-| Story | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn hay chưa theo dõi, Page. Có nút 👁 "Đánh dấu đã xem" để chủ động gửi đã xem, và tuỳ chọn không tự chuyển sang story người khác |
+| Story | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn hay chưa theo dõi, Page. Có nút 👁 "Đánh dấu đã xem" (hỏi xác nhận trước khi gửi), và không tự chuyển sang story người khác (bật sẵn) |
 | Quảng cáo | Chặn quảng cáo trên bảng tin, Reels, story và video. Ẩn "Những người bạn có thể biết", bài viết gợi ý và băng chuyền Reels |
-| Tải xuống | Nhấn giữ video trên bảng tin hoặc Reels để tải bản HD/SD. Nút ⬇︎ trong trình xem story/Reels để lưu ảnh hoặc video vào Ảnh |
+| Tải xuống | Nút ⬇︎ nổi ở cạnh phải khi xem Reels/video toàn màn hình. Nhấn giữ video trên bảng tin hoặc Reels để tải bản HD/SD. Nút ⬇︎ trong trình xem story để lưu ảnh hoặc video vào Ảnh |
+| Sideload | Giữ đăng nhập sau khi tắt app: chuyển keychain access group và app group container của Meta sang của bản đã ký |
 | Bảng tin | Ẩn ô "Bạn đang nghĩ gì?", ẩn khay story, hỏi trước khi thích, xoá cache |
 | Nâng cao | Trạng thái hook, quét class ngay trên máy, nhập hook mới từ clipboard mà không cần build lại, bộ chặn seen qua mạng, log GraphQL |
 
-**Mở cài đặt:** nhấn giữ một tab bất kỳ ở thanh dưới, hoặc **chạm 2 lần bằng 3 ngón**. Giao diện tự chọn tiếng Việt hoặc tiếng Anh theo ngôn ngữ máy.
+**Mở cài đặt:** **chạm và giữ 3 ngón** lên màn hình khoảng 1 giây, hoặc chạm nhanh 2 lần bằng 3 ngón. Cử chỉ được bắt trong `UIApplication sendEvent:` nên Facebook không chặn được. Giao diện tự chọn tiếng Việt hoặc tiếng Anh theo ngôn ngữ máy.
 
 > Trả lời, thả cảm xúc hay nhắn tin từ story **vẫn** khiến người đăng biết bạn đã xem.
 
@@ -26,10 +27,12 @@ Hook đã xác nhận bằng class-dump (chưa thử trên máy):
 | Tính năng | Hook | Trạng thái |
 |---|---|---|
 | Ẩn danh story (mọi người) | `FBSnacksBucketsSeenStateManager` ×3, `FBSnacksUnifiedSeenStateMutator` ×3 | Có hook |
-| Không tự chuyển story | `FBSnacksViewerConfiguration -autoForwardDisabled` | Có hook |
+| Không tự chuyển story | `FBSnacksViewerConfiguration -autoForwardDisabled`, `FBSnacksViewerBucketsNavigator -_advanceToNextBucketIfPossibleWithNavigationAction:` (chặn khi không có thao tác chạm trong ~1 giây) | Có hook |
 | Quảng cáo trong story | `FBSnacksAdsPaginatingFetcher` (không tải quảng cáo) | Có hook |
 | Ẩn ô đăng bài | `FBNewsFeedViewControllerConfiguration -shouldHideCreationBarAndPublisherBar` | Có hook |
 | Tải video / story | `VideoContainerView`, `FBVideoPlaybackItem` HD/SD, `FBSnacksViewerViewController` | Có hook |
+| Nút tải Reels | Theo dõi view video toàn màn hình (cùng class với nhấn giữ) | Có hook |
+| Giữ đăng nhập | fishhook `SecItem*`, `NSFileManager -containerURLForSecurityApplicationGroupIdentifier:` | Có hook |
 | Quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story, hỏi trước khi thích | — | **Chưa hỗ trợ** trên 589 (model cũ đã bị bỏ) |
 
 ## Ẩn danh story hoạt động thế nào
@@ -66,7 +69,7 @@ Vào Cài đặt fbxamer → Nâng cao:
    ```json
    [{"cls":"FBSnacksBucketsSeenStateManager","sel":"_sendSeenThreadIDsWithBucket:session:","kind":"seen","pref":"anonStory"}]
    ```
-   `kind` có thể là: `seen`, `noop`, `yes`, `ad`, `pymk`, `suggested`, `reels`, `feed`, `confirm`.
+   `kind` có thể là: `seen`, `noop`, `yes`, `ad`, `pymk`, `suggested`, `reels`, `feed`, `confirm`, `auto` (bỏ qua lời gọi khi người dùng không chạm màn hình).
 3. Bật **Ghi log GraphQL**, xem vài story, rồi chọn **Xuất log**. Các dòng `[net] … <friendly-name>` cho biết tên mutation seen. Thêm tên đó vào **Mẫu tên mutation seen**.
 
 ## Kiểm thử ẩn danh
@@ -93,7 +96,8 @@ Sources/
   FXCompat.{h,m}              swizzle, getter an toàn, nạp framework FB, log
   FXPrefs / FXL10n / FXUI     cài đặt, chuỗi vi/en, toast/alert/HUD
   FXFeedFilter.{h,m}          nhận diện quảng cáo/PYMK/gợi ý/Reels
-  Features/                   bảng hook, NetGuard, nút trong trình xem, tải media, cache
+  Vendor/fishhook.{c,h}       rebind hàm C (SecItem*) cho bản sửa đăng nhập
+  Features/                   bảng hook, NetGuard, nút trong trình xem, nút tải Reels, tải media, cache, sửa lỗi sideload
   UI/                         màn hình cài đặt, lối vào
 .github/workflows/            build.yml (deb + IPA), dump.yml (class-dump)
 ```

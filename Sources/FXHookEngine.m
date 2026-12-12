@@ -4,6 +4,7 @@
 #import "FXFeedFilter.h"
 #import "FXUI.h"
 #import "FXL10n.h"
+#import "FXFeatures.h"
 
 // Hook tổng quát: chỉ hỗ trợ method có tối đa 6 tham số kiểu số nguyên/con trỏ/object
 // và giá trị trả về void/số nguyên/con trỏ/object (truyền qua thanh ghi x0..x7 trên arm64).
@@ -126,6 +127,7 @@ static NSString *FXKindName(FXHookKind k) {
         case FXKindFilterReels: return @"reels";
         case FXKindFilterFeed: return @"feed";
         case FXKindConfirmLike: return @"confirm";
+        case FXKindBlockAuto: return @"auto";
     }
     return @"?";
 }
@@ -134,7 +136,7 @@ static BOOL FXKindFromName(NSString *name, FXHookKind *out) {
     NSDictionary *map = @{
         @"seen": @(FXKindSeen), @"noop": @(FXKindNoop), @"yes": @(FXKindReturnYES),
         @"ad": @(FXKindFilterAd), @"pymk": @(FXKindFilterPYMK), @"suggested": @(FXKindFilterSuggested),
-        @"reels": @(FXKindFilterReels), @"feed": @(FXKindFilterFeed), @"confirm": @(FXKindConfirmLike),
+        @"reels": @(FXKindFilterReels), @"feed": @(FXKindFilterFeed), @"confirm": @(FXKindConfirmLike), @"auto": @(FXKindBlockAuto),
     };
     NSNumber *n = map[name.lowercaseString];
     if (!n) return NO;
@@ -207,6 +209,13 @@ static uintptr_t FXDispatch(FXHookContext *ctx, id self, uintptr_t *a) {
             if (!drop) return r;
             if (ctx.returnsRetained) CFRelease((CFTypeRef)(void *)r);
             return 0;
+        }
+        case FXKindBlockAuto: {
+            double idle = FXSecondsSinceLastTouch();
+            BOOL block = FXPrefOn(ctx) && idle > 1.0;
+            FXLog(@"%@ %@ %@ (arg0=%lu, idle %.1fs)", block ? @"blocked auto" : @"allowed", ctx.className, ctx.selectorName,
+                  (unsigned long)a[0], idle);
+            return block ? 0 : FXCallOrig(ctx, self, a);
         }
         case FXKindConfirmLike: {
             if (!FXPrefOn(ctx) || tReplaying || !ctx.replayable) return FXCallOrig(ctx, self, a);

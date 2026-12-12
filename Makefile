@@ -10,9 +10,9 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = fbxamer
 
-fbxamer_FILES = $(shell find Sources -name '*.m')
-fbxamer_CFLAGS = -fobjc-arc -ISources -ISources/Features -ISources/UI -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-error
-fbxamer_FRAMEWORKS = UIKit Foundation AVFoundation Photos QuartzCore
+fbxamer_FILES = $(shell find Sources -name '*.m' -o -name '*.c')
+fbxamer_CFLAGS = -fobjc-arc -ISources -ISources/Features -ISources/UI -ISources/Vendor -Wno-deprecated-declarations -Wno-unguarded-availability-new -Wno-error
+fbxamer_FRAMEWORKS = UIKit Foundation AVFoundation Photos QuartzCore Security
 fbxamer_LOGOS_DEFAULT_GENERATOR = internal
 
 include $(THEOS_MAKE_PATH)/tweak.mk

@@ -14,7 +14,7 @@ static NSDictionary<NSString *, NSString *> *FXStringsVI(void) {
         @"MarkSeenButton": @"Nút \"Đánh dấu đã xem\"",
         @"MarkSeenButton.Sub": @"Hiện nút con mắt trong trình xem story để chủ động gửi đã xem",
         @"DisableAutoNext": @"Không tự chuyển story người khác",
-        @"DisableAutoNext.Sub": @"Dừng lại khi hết story của một người",
+        @"DisableAutoNext.Sub": @"Dừng lại khi hết story của một người. Vuốt hoặc chạm để sang người tiếp theo",
         @"Stories.Footer": @"Lưu ý: trả lời, thả cảm xúc hoặc nhắn tin từ story vẫn khiến người đăng biết bạn đã xem.",
 
         @"Section.Ads": @"Quảng cáo & gợi ý",
@@ -28,6 +28,8 @@ static NSDictionary<NSString *, NSString *> *FXStringsVI(void) {
         @"Section.Download": @"Tải xuống",
         @"DownloadVideo": @"Tải video",
         @"DownloadVideo.Sub": @"Nhấn giữ video trên bảng tin / Reels",
+        @"ReelsDownloadButton": @"Nút tải trên Reels",
+        @"ReelsDownloadButton.Sub": @"Hiện nút ⬇︎ ở cạnh phải khi xem Reels hoặc video toàn màn hình",
         @"DownloadStory": @"Tải story",
         @"DownloadStory.Sub": @"Nút tải trong trình xem story",
 
@@ -42,6 +44,8 @@ static NSDictionary<NSString *, NSString *> *FXStringsVI(void) {
         @"Section.Advanced": @"Nâng cao",
         @"NetGuard": @"Chặn seen qua mạng (dự phòng)",
         @"NetGuard.Sub": @"Chặn request GraphQL đánh dấu đã xem story",
+        @"SideloadFix": @"Giữ đăng nhập (sideload)",
+        @"SideloadFix.Sub": @"Sửa keychain/app group để không phải đăng nhập lại mỗi lần mở app. Cần khởi động lại app",
         @"SeenPatterns": @"Mẫu tên mutation seen",
         @"SeenPatterns.Msg": @"Các chuỗi con (phân tách bằng dấu phẩy) của X-FB-Friendly-Name cần chặn",
         @"NetLogger": @"Ghi log GraphQL",
@@ -69,12 +73,15 @@ static NSDictionary<NSString *, NSString *> *FXStringsVI(void) {
         @"MarkSeen": @"Đánh dấu đã xem",
         @"MarkedSeen": @"Đã gửi \"đã xem\" (%lu)",
         @"MarkSeenArmed": @"Story tiếp theo bạn xem trong lần này sẽ được tính là đã xem",
+        @"MarkSeenAlready": @"Đã bật gửi \"đã xem\" cho lần xem này",
+        @"MarkSeen.Confirm.Title": @"Đánh dấu đã xem?",
+        @"MarkSeen.Confirm.Msg": @"Người đăng sẽ thấy bạn trong danh sách người xem. Các story bạn xem tiếp cho tới khi đóng trình xem cũng được tính là đã xem. Không thể hoàn tác.",
 
         @"LikeConfirm.Title": @"Thích bài viết này?",
         @"LikeConfirm.Yes": @"Thích",
 
         @"Welcome.Title": @"fbxamer đã sẵn sàng",
-        @"Welcome.Msg": @"Mở cài đặt fbxamer bằng cách nhấn giữ một tab bất kỳ ở thanh dưới, hoặc chạm 2 lần bằng 3 ngón.",
+        @"Welcome.Msg": @"Mở cài đặt fbxamer: chạm và GIỮ 3 ngón lên màn hình khoảng 1 giây (hoặc chạm nhanh 2 lần bằng 3 ngón).",
         @"Restart": @"Khởi động lại app để áp dụng đầy đủ.",
     };
 }
@@ -93,7 +100,7 @@ static NSDictionary<NSString *, NSString *> *FXStringsEN(void) {
         @"MarkSeenButton": @"\"Mark as seen\" button",
         @"MarkSeenButton.Sub": @"Show an eye button in the story viewer to send seen on demand",
         @"DisableAutoNext": @"Don't auto-advance to next person",
-        @"DisableAutoNext.Sub": @"Stop when someone's stories end",
+        @"DisableAutoNext.Sub": @"Stop when someone's stories end. Swipe or tap to go to the next person",
         @"Stories.Footer": @"Note: replying, reacting or messaging from a story still lets the owner know you saw it.",
 
         @"Section.Ads": @"Ads & suggestions",
@@ -107,6 +114,8 @@ static NSDictionary<NSString *, NSString *> *FXStringsEN(void) {
         @"Section.Download": @"Download",
         @"DownloadVideo": @"Download videos",
         @"DownloadVideo.Sub": @"Long press a video in feed / Reels",
+        @"ReelsDownloadButton": @"Download button on Reels",
+        @"ReelsDownloadButton.Sub": @"Show a ⬇︎ button on the right edge while watching Reels or full-screen video",
         @"DownloadStory": @"Download stories",
         @"DownloadStory.Sub": @"Download button in the story viewer",
 
@@ -121,6 +130,8 @@ static NSDictionary<NSString *, NSString *> *FXStringsEN(void) {
         @"Section.Advanced": @"Advanced",
         @"NetGuard": @"Network seen blocker (fallback)",
         @"NetGuard.Sub": @"Block GraphQL requests that mark stories as seen",
+        @"SideloadFix": @"Stay logged in (sideload)",
+        @"SideloadFix.Sub": @"Fix keychain/app group access so you don't have to log in on every launch. Restart the app to apply",
         @"SeenPatterns": @"Seen mutation patterns",
         @"SeenPatterns.Msg": @"Comma-separated substrings of X-FB-Friendly-Name to block",
         @"NetLogger": @"Log GraphQL requests",
@@ -148,12 +159,15 @@ static NSDictionary<NSString *, NSString *> *FXStringsEN(void) {
         @"MarkSeen": @"Mark as seen",
         @"MarkedSeen": @"Sent \"seen\" (%lu)",
         @"MarkSeenArmed": @"Stories you watch next in this session will count as seen",
+        @"MarkSeenAlready": @"Seen is already being sent for this session",
+        @"MarkSeen.Confirm.Title": @"Mark as seen?",
+        @"MarkSeen.Confirm.Msg": @"The owner will see you in their viewer list. Stories you watch until you close the viewer will also count as seen. This can't be undone.",
 
         @"LikeConfirm.Title": @"Like this post?",
         @"LikeConfirm.Yes": @"Like",
 
         @"Welcome.Title": @"fbxamer is ready",
-        @"Welcome.Msg": @"Open fbxamer settings by long-pressing any tab in the bottom bar, or double-tap with three fingers.",
+        @"Welcome.Msg": @"Open fbxamer settings: touch and HOLD with three fingers for about a second (or double-tap with three fingers).",
         @"Restart": @"Restart the app to fully apply.",
     };
 }

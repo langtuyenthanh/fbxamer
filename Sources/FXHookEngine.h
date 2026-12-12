@@ -11,6 +11,7 @@ typedef NS_ENUM(NSInteger, FXHookKind) {
     FXKindFilterReels,    // ... nếu là băng chuyền Reels
     FXKindFilterFeed,     // gộp 4 bộ lọc trên, mỗi bộ theo pref riêng
     FXKindConfirmLike,    // hỏi xác nhận trước khi gọi gốc
+    FXKindBlockAuto,      // bỏ qua lời gọi nếu không do người dùng chạm (không có touch trong ~1 giây)
 };
 
 typedef struct {

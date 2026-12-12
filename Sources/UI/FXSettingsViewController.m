@@ -139,6 +139,7 @@ static NSString *FXScanClasses(void) {
         ]],
         [FXSection header:FXL(@"Section.Download") footer:nil rows:@[
             [FXRow toggle:FXKeyDownloadVideo],
+            [FXRow toggle:FXKeyReelsButton],
             [FXRow toggle:FXKeyDownloadStory],
         ]],
         [FXSection header:FXL(@"Section.Feed") footer:nil rows:@[
@@ -152,6 +153,7 @@ static NSString *FXScanClasses(void) {
             }],
         ]],
         [FXSection header:FXL(@"Section.Advanced") footer:FXL(@"Advanced.Footer") rows:@[
+            [FXRow toggle:FXKeySideloadFix],
             [FXRow toggle:FXKeyNetGuard],
             [FXRow action:@"SeenPatterns" block:^(UITableViewCell *cell) { [weakSelf editPatterns]; }],
             [FXRow toggle:FXKeyNetLogger],

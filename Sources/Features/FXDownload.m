@@ -248,7 +248,9 @@ static void FXTryLongPressHooks(void) {
         __block IMP orig = NULL;
         orig = FXSwizzle(cls, sel, imp_implementationWithBlock(^(UIView *self) {
             ((void (*)(id, SEL))orig)(self, sel);
-            if (!self.window || objc_getAssociatedObject(self, kFXLongPressKey)) return;
+            if (!self.window) return;
+            FXTrackVideoView(self); // cho nút ⬇︎ nổi của Reels
+            if (objc_getAssociatedObject(self, kFXLongPressKey)) return;
             UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(handle:)];
             lp.minimumPressDuration = 0.6;
             lp.delegate = target;

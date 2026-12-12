@@ -12,7 +12,7 @@ static NSUserDefaults *FXDefaults(void) {
         [d registerDefaults:@{
             FXKeyAnonStory: @YES,
             FXKeyMarkSeenButton: @YES,
-            FXKeyDisableAutoNext: @NO,
+            FXKeyDisableAutoNext: @YES,
             FXKeyNetGuard: @YES,
             FXKeyNetLogger: @NO,
             FXKeySeenPatterns: @"StoriesUpdateSeenState,StorySeen,StoriesSeen,MarkStorySeen,BucketSeen,SnacksSeen",
@@ -22,6 +22,8 @@ static NSUserDefaults *FXDefaults(void) {
             FXKeyNoReelsCarousel: @NO,
             FXKeyDownloadVideo: @YES,
             FXKeyDownloadStory: @YES,
+            FXKeyReelsButton: @YES,
+            FXKeySideloadFix: @YES,
             FXKeyHideComposer: @NO,
             FXKeyHideStoriesTray: @NO,
             FXKeyLikeConfirm: @NO,

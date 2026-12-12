@@ -7,7 +7,7 @@
 //
 //  Có thể thêm hook mà không cần build lại: Cài đặt > Nâng cao > Nhập hook từ clipboard, JSON:
 //    [{"cls":"FBSomeSeenManager","sel":"sendSeenForBucket:","kind":"seen","pref":"anonStory"}]
-//  kind: seen | noop | yes | ad | pymk | suggested | reels | feed | confirm
+//  kind: seen | noop | yes | ad | pymk | suggested | reels | feed | confirm | auto
 // =====================================================================================
 
 #import "FXFeatures.h"
@@ -35,7 +35,13 @@ static const FXHookSpec kFacebookHooks[] = {
     { "FBSnacksUnifiedSeenStateMutator", "_attemptSendSeenStateAndHandleResponse:bucket:bucketToStoryCardIdFilters:idempotenceToken:", FXKindSeen, "anonStory" },
 
     // ---- Story: không tự chuyển sang người khác ----------------------------------
+    // autoForwardDisabled chỉ được đọc khi tạo cấu hình viewer, nhiều đường mở story không dùng nó.
+    // Vì vậy chặn thêm ở bộ điều hướng bucket: lời gọi "sang người tiếp theo" mà không có thao tác
+    // chạm nào trong ~1 giây trước đó là tự chuyển → bỏ qua. Vuốt/chạm để sang người khác vẫn được.
     { "FBSnacksViewerConfiguration", "autoForwardDisabled", FXKindReturnYES, "disableAutoNext" },
+    { "FBSnacksViewerBucketsNavigator", "_advanceToNextBucketIfPossibleWithNavigationAction:", FXKindBlockAuto, "disableAutoNext" },
+    { "FBSnacksViewerViewController", "advanceToNextBucketWithNavigationAction:", FXKindBlockAuto, "disableAutoNext" },
+    { "FBSnacksBucketViewController", "advanceToNextBucketWithNavigationAction:", FXKindBlockAuto, "disableAutoNext" },
 
     // ---- Quảng cáo trong story: không tải quảng cáo ------------------------------
     { "FBSnacksAdsPaginatingFetcher", "fetchAdsForStoryWithRequestPayload:", FXKindNoop, "noAds" },
@@ -66,8 +72,4 @@ NSArray<NSString *> *FXVideoViewClassNames(void) {
 NSArray<NSString *> *FXStoryViewerPatterns(void) {
     // Chuỗi con trong tên class UIViewController của trình xem story.
     return @[ @"FBSnacksViewerViewController" ];
-}
-
-NSArray<NSString *> *FXReelsViewerPatterns(void) {
-    return @[ @"ReelsViewer", @"ShortsViewer", @"FBShortsViewController", @"ReelsTabViewController" ];
 }

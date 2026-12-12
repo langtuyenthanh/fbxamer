@@ -15,13 +15,16 @@
 
 #define FXKeyDownloadVideo    @"downloadVideo"
 #define FXKeyDownloadStory    @"downloadStory"
+#define FXKeyReelsButton      @"reelsDownloadButton" // nút ⬇︎ nổi khi xem Reels / video toàn màn hình
 
 #define FXKeyHideComposer     @"hideComposer"
 #define FXKeyHideStoriesTray  @"hideStoriesTray"
 #define FXKeyLikeConfirm      @"likeConfirm"
 #define FXKeyAutoClearCache   @"autoClearCache"
 
-#define FXKeyWelcomeShown     @"welcomeShown"
+#define FXKeySideloadFix      @"sideloadFix"      // sửa keychain/app group để không bị đăng xuất khi sideload
+
+#define FXKeyWelcomeShown     @"welcomeShownV2"
 #define FXKeyCustomHooks      @"customHooksJSON"  // JSON hook bổ sung, nhập từ clipboard
 
 FOUNDATION_EXPORT NSString *const FXPrefsChangedNotification;
