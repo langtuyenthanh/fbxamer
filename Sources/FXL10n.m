@@ -37,6 +37,7 @@ static NSDictionary<NSString *, NSString *> *FXStringsVI(void) {
         @"HideComposer": @"Ẩn ô \"Bạn đang nghĩ gì?\"",
         @"HideStoriesTray": @"Ẩn khay story trên bảng tin",
         @"LikeConfirm": @"Hỏi trước khi thích",
+        @"LikeConfirm.Sub": @"Hiện hộp xác nhận khi bấm Thích bài viết, video, Reels để tránh bấm nhầm. Nhấn giữ để chọn cảm xúc vẫn như cũ",
         @"AutoClearCache": @"Tự xoá cache khi mở app",
         @"ClearCache": @"Xoá cache ngay",
         @"CacheCleared": @"Đã xoá %@",
@@ -50,6 +51,8 @@ static NSDictionary<NSString *, NSString *> *FXStringsVI(void) {
         @"SeenPatterns.Msg": @"Các chuỗi con (phân tách bằng dấu phẩy) của X-FB-Friendly-Name cần chặn",
         @"NetLogger": @"Ghi log GraphQL",
         @"NetLogger.Sub": @"Ghi friendly-name để tìm mutation seen mới",
+        @"LogTaps": @"Ghi log thao tác chạm",
+        @"LogTaps.Sub": @"Ghi class/nhãn của view dưới ngón tay. Bật khi một nút (ví dụ Thích) chưa được nhận ra, rồi Xuất log",
         @"HookStatus": @"Trạng thái hook",
         @"ScanClasses": @"Quét class liên quan story/seen",
         @"Scanning": @"Đang quét…",
@@ -77,7 +80,7 @@ static NSDictionary<NSString *, NSString *> *FXStringsVI(void) {
         @"MarkSeen.Confirm.Title": @"Đánh dấu đã xem?",
         @"MarkSeen.Confirm.Msg": @"Người đăng sẽ thấy bạn trong danh sách người xem. Các story bạn xem tiếp cho tới khi đóng trình xem cũng được tính là đã xem. Không thể hoàn tác.",
 
-        @"LikeConfirm.Title": @"Thích bài viết này?",
+        @"LikeConfirm.Title": @"Thích nội dung này?",
         @"LikeConfirm.Yes": @"Thích",
 
         @"Welcome.Title": @"fbxamer đã sẵn sàng",
@@ -123,6 +126,7 @@ static NSDictionary<NSString *, NSString *> *FXStringsEN(void) {
         @"HideComposer": @"Hide \"What's on your mind?\"",
         @"HideStoriesTray": @"Hide stories tray in feed",
         @"LikeConfirm": @"Confirm before liking",
+        @"LikeConfirm.Sub": @"Ask before a Like on posts, videos and Reels goes through. Long-press reactions are unchanged",
         @"AutoClearCache": @"Clear cache on launch",
         @"ClearCache": @"Clear cache now",
         @"CacheCleared": @"Cleared %@",
@@ -136,6 +140,8 @@ static NSDictionary<NSString *, NSString *> *FXStringsEN(void) {
         @"SeenPatterns.Msg": @"Comma-separated substrings of X-FB-Friendly-Name to block",
         @"NetLogger": @"Log GraphQL requests",
         @"NetLogger.Sub": @"Record friendly names to find new seen mutations",
+        @"LogTaps": @"Log taps",
+        @"LogTaps.Sub": @"Record class/labels of the view under your finger. Turn on when a button (e.g. Like) isn't recognized, then Export logs",
         @"HookStatus": @"Hook status",
         @"ScanClasses": @"Scan story/seen related classes",
         @"Scanning": @"Scanning…",
@@ -163,7 +169,7 @@ static NSDictionary<NSString *, NSString *> *FXStringsEN(void) {
         @"MarkSeen.Confirm.Title": @"Mark as seen?",
         @"MarkSeen.Confirm.Msg": @"The owner will see you in their viewer list. Stories you watch until you close the viewer will also count as seen. This can't be undone.",
 
-        @"LikeConfirm.Title": @"Like this post?",
+        @"LikeConfirm.Title": @"Like this?",
         @"LikeConfirm.Yes": @"Like",
 
         @"Welcome.Title": @"fbxamer is ready",

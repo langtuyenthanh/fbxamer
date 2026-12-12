@@ -25,6 +25,11 @@ FOUNDATION_EXPORT void FXInstallReelsButton(void);
 /// Gọi từ hook didMoveToWindow của view video để nút Reels biết view nào đang có.
 FOUNDATION_EXPORT void FXTrackVideoView(UIView *view);
 
+// Hỏi xác nhận trước khi Thích.
+FOUNDATION_EXPORT void FXInstallLikeConfirm(void);
+/// Ghi log chuỗi view dưới ngón tay khi bật "Ghi log thao tác chạm".
+FOUNDATION_EXPORT void FXLogTapTarget(UIView *view);
+
 // Sideload: keychain access group + app group container (giữ đăng nhập sau khi tắt app).
 FOUNDATION_EXPORT void FXInstallSideloadFix(void);
 

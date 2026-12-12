@@ -13,7 +13,7 @@ Tham khảo: [Glow](https://github.com/dayanch96/Glow) (tính năng, cách injec
 | Quảng cáo | Chặn quảng cáo trên bảng tin, Reels, story và video. Ẩn "Những người bạn có thể biết", bài viết gợi ý và băng chuyền Reels |
 | Tải xuống | Nút ⬇︎ nổi ở cạnh phải khi xem Reels/video toàn màn hình. Nhấn giữ video trên bảng tin hoặc Reels để tải bản HD/SD. Nút ⬇︎ trong trình xem story để lưu ảnh hoặc video vào Ảnh |
 | Sideload | Giữ đăng nhập sau khi tắt app: chuyển keychain access group và app group container của Meta sang của bản đã ký |
-| Bảng tin | Ẩn ô "Bạn đang nghĩ gì?", ẩn khay story, hỏi trước khi thích, xoá cache |
+| Bảng tin | Ẩn ô "Bạn đang nghĩ gì?", ẩn khay story, **hỏi trước khi thích** (bài viết, video, Reels; bật sẵn), xoá cache |
 | Nâng cao | Trạng thái hook, quét class ngay trên máy, nhập hook mới từ clipboard mà không cần build lại, bộ chặn seen qua mạng, log GraphQL |
 
 **Mở cài đặt:** **chạm và giữ 3 ngón** lên màn hình khoảng 1 giây, hoặc chạm nhanh 2 lần bằng 3 ngón. Cử chỉ được bắt trong `UIApplication sendEvent:` nên Facebook không chặn được. Giao diện tự chọn tiếng Việt hoặc tiếng Anh theo ngôn ngữ máy.
@@ -33,7 +33,8 @@ Hook đã xác nhận bằng class-dump (chưa thử trên máy):
 | Tải video / story | `VideoContainerView`, `FBVideoPlaybackItem` HD/SD, `FBSnacksViewerViewController` | Có hook |
 | Nút tải Reels | Theo dõi view video toàn màn hình (cùng class với nhấn giữ) | Có hook |
 | Giữ đăng nhập | fishhook `SecItem*`, `NSFileManager -containerURLForSecurityApplicationGroupIdentifier:` | Có hook |
-| Quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story, hỏi trước khi thích | — | **Chưa hỗ trợ** trên 589 (model cũ đã bị bỏ) |
+| Hỏi trước khi thích | `CKComponentGestureActionForwarder -handleGesture:`, `UIControl -sendAction:to:forEvent:`; nhận diện nút Thích theo tên class/component/nhãn trợ năng | Có hook (chưa thử trên máy; dùng *Ghi log thao tác chạm* để dò nếu chưa bắt được) |
+| Quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story | — | **Chưa hỗ trợ** trên 589 (model cũ đã bị bỏ) |
 
 ## Ẩn danh story hoạt động thế nào
 

@@ -54,7 +54,7 @@ static const FXHookSpec kFacebookHooks[] = {
     { "FBNewsFeedViewControllerConfiguration", "shouldHideCreationBarAndPublisherBar", FXKindReturnYES, "hideComposer" },
 
     // Chưa có điểm hook an toàn trong 589 (FBMemNewsFeedEdge/FBMemFeedStory không còn initWithFBTree:):
-    // quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story, hỏi trước khi thích.
+    // quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story. (Hỏi trước khi thích: FXLikeConfirm.m.)
 };
 
 void FXInstallTableHooks(void) {

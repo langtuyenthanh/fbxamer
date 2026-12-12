@@ -21,6 +21,7 @@
 #define FXKeyHideStoriesTray  @"hideStoriesTray"
 #define FXKeyLikeConfirm      @"likeConfirm"
 #define FXKeyAutoClearCache   @"autoClearCache"
+#define FXKeyLogTaps          @"logTaps"          // ghi log chuỗi view dưới ngón tay (dò nút Thích…)
 
 #define FXKeySideloadFix      @"sideloadFix"      // sửa keychain/app group để không bị đăng xuất khi sideload
 

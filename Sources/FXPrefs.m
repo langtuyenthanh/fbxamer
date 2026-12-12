@@ -26,7 +26,8 @@ static NSUserDefaults *FXDefaults(void) {
             FXKeySideloadFix: @YES,
             FXKeyHideComposer: @NO,
             FXKeyHideStoriesTray: @NO,
-            FXKeyLikeConfirm: @NO,
+            FXKeyLikeConfirm: @YES,
+            FXKeyLogTaps: @NO,
             FXKeyAutoClearCache: @NO,
             FXKeyWelcomeShown: @NO,
         }];

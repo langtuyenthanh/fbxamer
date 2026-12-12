@@ -78,8 +78,14 @@ static void FXHandleTouches(UIEvent *event) {
     double now = CACurrentMediaTime();
     gLastTouchTime = now;
 
+    NSSet<UITouch *> *all = event.allTouches;
+    if (all.count == 1) {
+        UITouch *t = all.anyObject;
+        if (t.phase == UITouchPhaseBegan) FXLogTapTarget(t.view);
+    }
+
     NSMutableArray<UITouch *> *active = [NSMutableArray array];
-    for (UITouch *t in event.allTouches) {
+    for (UITouch *t in all) {
         if (t.phase == UITouchPhaseBegan || t.phase == UITouchPhaseMoved || t.phase == UITouchPhaseStationary) {
             [active addObject:t];
         }

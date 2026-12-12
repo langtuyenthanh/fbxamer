@@ -157,6 +157,7 @@ static NSString *FXScanClasses(void) {
             [FXRow toggle:FXKeyNetGuard],
             [FXRow action:@"SeenPatterns" block:^(UITableViewCell *cell) { [weakSelf editPatterns]; }],
             [FXRow toggle:FXKeyNetLogger],
+            [FXRow toggle:FXKeyLogTaps],
             [FXRow action:@"HookStatus" block:^(UITableViewCell *cell) {
                 [weakSelf.navigationController pushViewController:[FXHookStatusViewController new] animated:YES];
             }],
