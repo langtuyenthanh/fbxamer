@@ -498,12 +498,17 @@ static NSInteger FXModelVerdict(id section, id wrapped) {
 static BOOL FXShouldDropModel(id section, id wrapped) {
     BOOL pymk = FXPrefBool(FXKeyNoPYMK), reels = FXPrefBool(FXKeyNoReelsCarousel), sugg = FXPrefBool(FXKeyNoSuggested);
     if (!pymk && !reels && !sugg) return NO;
-    switch (FXModelVerdict(section, wrapped)) {
-        case 1: return pymk;
-        case 2: return reels;
-        case 3: return sugg;
-        default: return NO;
+    NSInteger v = FXModelVerdict(section, wrapped);
+    BOOL drop = (v == 1 && pymk) || (v == 2 && reels) || (v == 3 && sugg);
+    if (v) {
+        static NSUInteger logged;
+        if (logged < 40) {
+            logged++;
+            FXLog(@"feed filter: %@ -> %@ (noPYMK=%d noReelsCarousel=%d noSuggested=%d)",
+                  @[ @"", @"PYMK", @"Reels", @"gợi ý" ][v], drop ? @"ẩn" : @"giữ", pymk, reels, sugg);
+        }
     }
+    return drop;
 }
 
 static void FXInstallAdPoolBlock(void) {

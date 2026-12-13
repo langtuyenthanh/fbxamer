@@ -222,8 +222,12 @@ static void FXRememberLocallySeen(NSString *bid) {
 
 static BOOL FXFragmentLocallySeen(id fragment) {
     if (!FXPrefBool(FXKeyStoryLocalSeen)) return NO;
-    NSString *gid = FXSafeObject(fragment, @"graphQLID");
-    if (![gid isKindOfClass:[NSString class]]) gid = FXSafeObject(fragment, @"id");
+    NSString *gid = nil;
+    for (NSString *k in @[ @"graphQLID", @"strongId", @"primaryKeyValue", @"id" ]) {
+        gid = FXSafeObject(fragment, k);
+        if ([gid isKindOfClass:[NSString class]] && gid.length) break;
+        gid = nil;
+    }
     if (![gid isKindOfClass:[NSString class]] || !gid.length) return NO;
     BOOL seen;
     static NSMutableSet *sampled;
@@ -241,49 +245,65 @@ static BOOL FXFragmentLocallySeen(id fragment) {
     return seen;
 }
 
-static void FXHookTrayFragmentClass(Class cls) {
-    struct { const char *sel; int kind; } list[] = {
-        { "localOverrideSeenStateIsNonNull", 1 }, { "localOverrideSeenStateValue", 1 }, { "cappedUnseenThreadCountValue", 2 },
-    };
-    for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++) {
-        SEL sel = sel_registerName(list[i].sel);
-        Method m = class_getInstanceMethod(cls, sel);
-        if (!m) continue;
-        char rt = method_getTypeEncoding(m)[0];
-        if (list[i].kind == 1 && (rt == 'B' || rt == 'c')) {
-            __block IMP o = NULL;
-            o = FXSwizzle(cls, sel, imp_implementationWithBlock(^BOOL(id self) {
-                if (FXFragmentLocallySeen(self)) return YES;
-                return ((BOOL (*)(id, SEL))o)(self, sel);
-            }));
-        } else if (list[i].kind == 2 && (rt == 'q' || rt == 'l')) {
-            __block IMP o = NULL;
-            o = FXSwizzle(cls, sel, imp_implementationWithBlock(^long long(id self) {
-                if (FXFragmentLocallySeen(self)) return 0;
-                return ((long long (*)(id, SEL))o)(self, sel);
-            }));
-        }
+// Model GraphQL của Facebook (FBMem…, lớp con của FBMemModelObject) không có method cố định: accessor được
+// tạo lúc chạy qua +resolveInstanceMethod:. Vì vậy móc vào đó: khi một accessor ta cần vừa được tạo cho một
+// lớp, thay nó trên lớp đó. (Duyệt protocol FBSnacksTrayBucketFragment không thấy lớp nào — log "0 classes".)
+
+static NSMutableSet<NSString *> *gTrayHooked; // "Lớp|selector"
+
+static void FXHookTrayAccessor(Class cls, SEL sel) {
+    NSString *name = NSStringFromSelector(sel);
+    int kind = [name isEqualToString:@"cappedUnseenThreadCountValue"] ? 2 : 1;
+    NSString *key = [NSString stringWithFormat:@"%@|%@", NSStringFromClass(cls), name];
+    @synchronized (FXRingLock()) {
+        if (!gTrayHooked) gTrayHooked = [NSMutableSet set];
+        if ([gTrayHooked containsObject:key]) return;
+        [gTrayHooked addObject:key];
     }
+    Method m = class_getInstanceMethod(cls, sel);
+    if (!m) return;
+    char rt = method_getTypeEncoding(m)[0];
+    IMP done = NULL;
+    if (kind == 1 && (rt == 'B' || rt == 'c')) {
+        __block IMP o = NULL;
+        o = FXSwizzle(cls, sel, imp_implementationWithBlock(^BOOL(id self) {
+            if (FXFragmentLocallySeen(self)) return YES;
+            return ((BOOL (*)(id, SEL))o)(self, sel);
+        }));
+        done = o;
+    } else if (kind == 2 && (rt == 'q' || rt == 'l')) {
+        __block IMP o = NULL;
+        o = FXSwizzle(cls, sel, imp_implementationWithBlock(^long long(id self) {
+            if (FXFragmentLocallySeen(self)) return 0;
+            return ((long long (*)(id, SEL))o)(self, sel);
+        }));
+        done = o;
+    }
+    FXLog(@"ring: tray accessor %@ %@ (type %c)", key, done ? @"hooked" : @"skipped", rt);
 }
 
 static void FXInstallTrayRingOverride(void) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        Protocol *proto = objc_getProtocol("FBSnacksTrayBucketFragment");
-        if (!proto) { FXLog(@"ring: protocol FBSnacksTrayBucketFragment not found"); return; }
-        unsigned int n = 0;
-        Class *classes = objc_copyClassList(&n);
-        NSMutableArray<NSString *> *hooked = [NSMutableArray array];
-        for (unsigned int i = 0; i < n; i++) {
-            Class c = classes[i];
-            if (!class_conformsToProtocol(c, proto)) continue;
-            if (!class_getInstanceMethod(c, sel_registerName("localOverrideSeenStateValue"))) continue;
-            FXHookTrayFragmentClass(c);
-            [hooked addObject:NSStringFromClass(c)];
+    Class base = NSClassFromString(@"FBMemModelObject");
+    if (!base) { FXLog(@"ring: FBMemModelObject not found"); return; }
+    NSSet *wanted = [NSSet setWithObjects:@"localOverrideSeenStateIsNonNull", @"localOverrideSeenStateValue",
+                                          @"cappedUnseenThreadCountValue", nil];
+    SEL rsel = @selector(resolveInstanceMethod:);
+    __block IMP orig = NULL;
+    orig = FXSwizzle(object_getClass(base), rsel, imp_implementationWithBlock(^BOOL(Class self, SEL sel) {
+        BOOL r = ((BOOL (*)(id, SEL, SEL))orig)(self, rsel, sel);
+        if (r) {
+            NSString *n = NSStringFromSelector(sel);
+            if ([wanted containsObject:n]) {
+                FXHookTrayAccessor(self, sel);
+            } else if ([n rangeOfString:@"seen" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                // Chẩn đoán: các trường "seen" khác mà app đọc (để biết khay story dùng trường nào).
+                static NSUInteger logged;
+                if (logged < 40) { logged++; FXLog(@"ring: resolved %@ -%@", NSStringFromClass(self), n); }
+            }
         }
-        free(classes);
-        FXLog(@"ring: tray fragment override on %lu classes %@", (unsigned long)hooked.count,
-              [[hooked subarrayWithRange:NSMakeRange(0, MIN(hooked.count, (NSUInteger)5))] componentsJoinedByString:@", "]);
-    });
+        return r;
+    }));
+    FXLog(@"ring: tray override via +[FBMemModelObject resolveInstanceMethod:] %@", orig ? @"OK" : @"failed");
 }
 
 #pragma mark - Public
