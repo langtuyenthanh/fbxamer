@@ -5,6 +5,8 @@
 // Facebook tự ghi trạng thái đã xem trên máy qua FBSnacksSeenStateWriting -setHasSeenBucketWithID:…
 // nên viền mất; với người lạ thì không, viền chỉ mất khi server trả về đã xem.
 //
+// Cập nhật: viền trên khay story đọc từ fragment GraphQL, xem phần "Khay story" bên dưới.
+//
 // Ở đây KHÔNG đụng tới đường gửi: chỉ ghi lại bucket bị chặn, và khi đóng trình xem story thì với
 // những bucket Facebook chưa tự ghi, gọi các hàm ghi trạng thái cục bộ:
 //   - FBSnacksBucket -setIsSeen:YES
@@ -182,6 +184,108 @@ static void FXTryRingHooks(void) {
     }
 }
 
+#pragma mark - Khay story: viền theo dữ liệu GraphQL
+
+// Log cho thấy các hàm ghi cục bộ ở trên có chạy nhưng viền vẫn còn: khay story vẽ viền theo fragment
+// GraphQL của bucket (FBSnacksTrayBucketFragment), chỉ cập nhật khi server xác nhận. Với bucket đã xem
+// ẩn danh, trả về "đã xem" ở các trường cục bộ của fragment:
+//   localOverrideSeenStateIsNonNull / localOverrideSeenStateValue -> YES, cappedUnseenThreadCountValue -> 0.
+// Chỉ là đọc dữ liệu trên máy; không gọi gì lên server. Danh sách lưu trong file, tự xoá sau 26 giờ.
+
+static NSMutableDictionary<NSString *, NSDate *> *gLocalSeen; // bucketID -> thời điểm xem
+
+static NSString *FXLocalSeenPath(void) {
+    return [FXSupportDirectory() stringByAppendingPathComponent:@"local-seen-buckets.plist"];
+}
+
+static NSMutableDictionary<NSString *, NSDate *> *FXLocalSeen(void) {
+    if (!gLocalSeen) {
+        gLocalSeen = [NSMutableDictionary dictionary];
+        NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:FXLocalSeenPath()];
+        NSDate *cutoff = [NSDate dateWithTimeIntervalSinceNow:-26 * 3600];
+        for (NSString *k in d) {
+            NSDate *t = d[k];
+            if ([k isKindOfClass:[NSString class]] && [t isKindOfClass:[NSDate class]] && [t compare:cutoff] == NSOrderedDescending)
+                gLocalSeen[k] = t;
+        }
+    }
+    return gLocalSeen;
+}
+
+static void FXRememberLocallySeen(NSString *bid) {
+    if (![bid isKindOfClass:[NSString class]] || !bid.length) return;
+    @synchronized (FXRingLock()) {
+        FXLocalSeen()[bid] = [NSDate date];
+        [FXLocalSeen() writeToFile:FXLocalSeenPath() atomically:YES];
+    }
+}
+
+static BOOL FXFragmentLocallySeen(id fragment) {
+    if (!FXPrefBool(FXKeyStoryLocalSeen)) return NO;
+    NSString *gid = FXSafeObject(fragment, @"graphQLID");
+    if (![gid isKindOfClass:[NSString class]]) gid = FXSafeObject(fragment, @"id");
+    if (![gid isKindOfClass:[NSString class]] || !gid.length) return NO;
+    BOOL seen;
+    static NSMutableSet *sampled;
+    @synchronized (FXRingLock()) {
+        seen = FXLocalSeen()[gid] != nil;
+        // Chẩn đoán: vài ID fragment đầu tiên, để so với ID bucket trong "ring: marked bucket …".
+        if (!sampled) sampled = [NSMutableSet set];
+        if (sampled.count < 6 && ![sampled containsObject:gid]) {
+            [sampled addObject:gid];
+            FXLog(@"ring: tray fragment id %@ (%@)", gid, NSStringFromClass([fragment class]));
+        }
+    }
+    static NSUInteger logged;
+    if (seen && logged < 20) { logged++; FXLog(@"ring: tray fragment %@ (%@) -> seen locally", gid, NSStringFromClass([fragment class])); }
+    return seen;
+}
+
+static void FXHookTrayFragmentClass(Class cls) {
+    struct { const char *sel; int kind; } list[] = {
+        { "localOverrideSeenStateIsNonNull", 1 }, { "localOverrideSeenStateValue", 1 }, { "cappedUnseenThreadCountValue", 2 },
+    };
+    for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++) {
+        SEL sel = sel_registerName(list[i].sel);
+        Method m = class_getInstanceMethod(cls, sel);
+        if (!m) continue;
+        char rt = method_getTypeEncoding(m)[0];
+        if (list[i].kind == 1 && (rt == 'B' || rt == 'c')) {
+            __block IMP o = NULL;
+            o = FXSwizzle(cls, sel, imp_implementationWithBlock(^BOOL(id self) {
+                if (FXFragmentLocallySeen(self)) return YES;
+                return ((BOOL (*)(id, SEL))o)(self, sel);
+            }));
+        } else if (list[i].kind == 2 && (rt == 'q' || rt == 'l')) {
+            __block IMP o = NULL;
+            o = FXSwizzle(cls, sel, imp_implementationWithBlock(^long long(id self) {
+                if (FXFragmentLocallySeen(self)) return 0;
+                return ((long long (*)(id, SEL))o)(self, sel);
+            }));
+        }
+    }
+}
+
+static void FXInstallTrayRingOverride(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        Protocol *proto = objc_getProtocol("FBSnacksTrayBucketFragment");
+        if (!proto) { FXLog(@"ring: protocol FBSnacksTrayBucketFragment not found"); return; }
+        unsigned int n = 0;
+        Class *classes = objc_copyClassList(&n);
+        NSMutableArray<NSString *> *hooked = [NSMutableArray array];
+        for (unsigned int i = 0; i < n; i++) {
+            Class c = classes[i];
+            if (!class_conformsToProtocol(c, proto)) continue;
+            if (!class_getInstanceMethod(c, sel_registerName("localOverrideSeenStateValue"))) continue;
+            FXHookTrayFragmentClass(c);
+            [hooked addObject:NSStringFromClass(c)];
+        }
+        free(classes);
+        FXLog(@"ring: tray fragment override on %lu classes %@", (unsigned long)hooked.count,
+              [[hooked subarrayWithRange:NSMakeRange(0, MIN(hooked.count, (NSUInteger)5))] componentsJoinedByString:@", "]);
+    });
+}
+
 #pragma mark - Public
 
 void FXStoryRingNoteViewController(UIViewController *vc) {
@@ -226,6 +330,7 @@ void FXStoryRingFlush(void) {
             FXLog(@"ring: mark %@ failed: %@", bid, e);
         }
         FXLog(@"ring: marked bucket %@ seen locally (thread %@, %lu writers)", bid, thread, (unsigned long)writers.count);
+        FXRememberLocallySeen(bid);
     }
 }
 
@@ -233,4 +338,5 @@ void FXInstallStoryRing(void) {
     gSetHasSeenSel = NSSelectorFromString(@"setHasSeenBucketWithID:lastSeenThreadID:isLastIndex:");
     FXTryRingHooks();
     FXOnImagesAdded(^{ FXTryRingHooks(); });
+    FXInstallTrayRingOverride();
 }
