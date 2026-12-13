@@ -438,6 +438,74 @@ static BOOL FXIsAdPoolSection(id section) {
     return ad;
 }
 
+// ---- Lọc từng bài theo loại (PYMK, băng chuyền Reels, bài gợi ý) ----------------------------------------
+// wrappedModel.model là edge bảng tin (FBNewsFeedEdgeExtraFieldsFragment): có `category` và `node` (GraphQL,
+// tên loại qua graphQLTypeName / _Typename). Section "Shorts" của bảng tin là Reels.
+
+static const void *kFXModelVerdictKey = &kFXModelVerdictKey;
+static NSMutableSet<NSString *> *gLoggedKinds;
+
+static NSString *FXStr(id obj, NSString *keyPath) {
+    id v = FXSafeObject(obj, keyPath);
+    return [v isKindOfClass:[NSString class]] && [v length] ? v : nil;
+}
+
+static BOOL FXContainsAny(NSString *s, NSArray<NSString *> *needles) {
+    if (!s) return NO;
+    for (NSString *n in needles)
+        if ([s rangeOfString:n options:NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+    return NO;
+}
+
+/// 0 = để nguyên, 1 = PYMK, 2 = Reels, 3 = bài gợi ý. Kết quả gắn vào wrapped model (không tính lại).
+static NSInteger FXModelVerdict(id section, id wrapped) {
+    NSNumber *cached = objc_getAssociatedObject(wrapped, kFXModelVerdictKey);
+    if (cached) return cached.integerValue;
+    id model = FXSafeObject(wrapped, @"model");
+    NSString *sectionID = FXStr(section, @"identifier") ?: FXStr(wrapped, @"sectionIdentifier");
+    NSString *category = FXStr(model, @"category");
+    NSString *type = FXStr(model, @"node.graphQLTypeName") ?: FXStr(model, @"node._Typename");
+    id node = FXSafeObject(model, @"node");
+    NSString *nodeClass = node ? NSStringFromClass([node class]) : nil;
+    NSString *gap = FXStr(model, @"minGapTypeIndexString");
+    NSArray *fields = [NSArray arrayWithObjects:category ?: @"", type ?: @"", nodeClass ?: @"", gap ?: @"", nil];
+    NSString *all = [fields componentsJoinedByString:@" "];
+
+    NSInteger v = 0;
+    if (FXContainsAny(all, @[ @"PeopleYouMayKnow", @"PYMK", @"PEOPLE_YOU_MAY_KNOW", @"FriendSuggestion" ])) v = 1;
+    else if ([sectionID isEqualToString:@"Shorts"] ||
+             FXContainsAny(all, @[ @"ReelsUnit", @"ShortsUnit", @"ReelsTray", @"ShortsTray", @"ReelsCarousel",
+                                   @"ShortsCarousel", @"FB_SHORTS", @"REELS_" ])) v = 2;
+    else if (FXContainsAny(category, @[ @"SUGGEST", @"RECOMMEND", @"UNCONNECTED" ])) v = 3;
+    objc_setAssociatedObject(wrapped, kFXModelVerdictKey, @(v), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    static NSObject *kindLock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ kindLock = [NSObject new]; });
+    // Chẩn đoán: ghi mỗi tổ hợp (section, category, loại) một lần để hoàn thiện bộ lọc.
+    NSString *kind = [NSString stringWithFormat:@"%@|%@|%@|%@", sectionID, category, type ?: nodeClass, gap];
+    @synchronized (kindLock) {
+        if (!gLoggedKinds) gLoggedKinds = [NSMutableSet set];
+        if (gLoggedKinds.count < 80 && ![gLoggedKinds containsObject:kind]) {
+            [gLoggedKinds addObject:kind];
+            FXLog(@"feed kind: section=%@ category=%@ type=%@ node=%@ gap=%@ -> %@", sectionID, category, type, nodeClass, gap,
+                  @[ @"giữ", @"PYMK", @"Reels", @"gợi ý" ][v]);
+        }
+    }
+    return v;
+}
+
+static BOOL FXShouldDropModel(id section, id wrapped) {
+    BOOL pymk = FXPrefBool(FXKeyNoPYMK), reels = FXPrefBool(FXKeyNoReelsCarousel), sugg = FXPrefBool(FXKeyNoSuggested);
+    if (!pymk && !reels && !sugg) return NO;
+    switch (FXModelVerdict(section, wrapped)) {
+        case 1: return pymk;
+        case 2: return reels;
+        case 3: return sugg;
+        default: return NO;
+    }
+}
+
 static void FXInstallAdPoolBlock(void) {
     static BOOL done;
     if (done) return;
@@ -449,13 +517,16 @@ static void FXInstallAdPoolBlock(void) {
     __block IMP oAvail = NULL;
     oAvail = FXSwizzle(cls, selAvail, imp_implementationWithBlock(^BOOL(id self, id wrapped) {
         if (FXPrefBool(FXKeyNoAds) && FXIsAdPoolSection(self)) return NO;
-        return ((BOOL (*)(id, SEL, id))oAvail)(self, selAvail, wrapped);
+        BOOL ok = ((BOOL (*)(id, SEL, id))oAvail)(self, selAvail, wrapped);
+        if (ok && wrapped && FXShouldDropModel(self, wrapped)) return NO;
+        return ok;
     }));
 
     SEL selCount = NSSelectorFromString(@"availableValidCount");
     __block IMP oCount = NULL;
     oCount = FXSwizzle(cls, selCount, imp_implementationWithBlock(^unsigned long long(id self) {
         if (FXPrefBool(FXKeyNoAds) && FXIsAdPoolSection(self)) return 0;
+        if (FXPrefBool(FXKeyNoReelsCarousel) && [FXStr(self, @"identifier") isEqualToString:@"Shorts"]) return 0;
         return ((unsigned long long (*)(id, SEL))oCount)(self, selCount);
     }));
 

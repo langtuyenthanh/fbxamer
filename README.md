@@ -36,7 +36,9 @@ Hook đã xác nhận bằng class-dump (chưa thử trên máy):
 | Nút tải Reels | Theo dõi view video toàn màn hình (cùng class với nhấn giữ) | Có hook |
 | Giữ đăng nhập | fishhook `SecItem*`, `NSFileManager -containerURLForSecurityApplicationGroupIdentifier:` | Có hook |
 | Hỏi trước khi thích | `CKComponentGestureActionForwarder -handleGesture:`, `UIControl -sendAction:to:forEvent:`; nhận diện nút Thích theo tên class/component/nhãn trợ năng | Có hook (chưa thử trên máy; dùng *Ghi log thao tác chạm* để dò nếu chưa bắt được) |
-| Quảng cáo trong Reels, PYMK, bài gợi ý, khay story | — | **Chưa hỗ trợ** trên 589 (model cũ đã bị bỏ) |
+| Quảng cáo trong Reels | Section "Sponsored" của pool Reels/Video (`FBReelsAdsUnifiedRanker`, `FBCSROneSignalDataModelRanker`) — cùng cơ chế chặn từ nguồn | Đã thấy chặn trong log |
+| PYMK, băng chuyền Reels, bài gợi ý | Lọc từng bài ở `_isWrappedModelAvailableToVend:` theo `category` + tên loại GraphQL của `node`; section "Shorts" = Reels. Log `feed kind: …` để chỉnh bộ lọc | Có hook (đang hoàn thiện bộ lọc) |
+| Khay story | — | **Chưa hỗ trợ** trên 589 |
 
 ## Ẩn danh story hoạt động thế nào
 
