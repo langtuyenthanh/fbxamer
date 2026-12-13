@@ -2,7 +2,8 @@
 //
 // Không dựa vào tên view controller của Reels (đổi liên tục giữa các bản Facebook). Thay vào đó
 // theo dõi các view video mà nhấn giữ để tải đã dùng được (FXVideoViewClassNames), và hiện nút
-// khi một view như vậy chiếm gần trọn màn hình, nằm trong màn hình đang hiển thị trên cùng.
+// khi một view như vậy chiếm gần trọn màn hình (hoặc là video ngang trong một trang Reels toàn màn hình),
+// nằm trong màn hình đang hiển thị trên cùng.
 // Bấm nút = tải ngay bản tốt nhất (HD > SD > DASH), không hiện menu.
 
 #import "FXFeatures.h"
@@ -20,18 +21,39 @@ void FXTrackVideoView(UIView *view) {
     [gVideoViews addObject:view];
 }
 
-/// View hiển thị thật (không bị ẩn ở bất kỳ tầng cha nào) và chiếm phần lớn cửa sổ.
-static BOOL FXIsFullScreenVisible(UIView *v, UIWindow *win) {
+static CGFloat FXCoverage(CGRect r, UIWindow *win) {
+    if (CGRectIsNull(r) || CGRectIsEmpty(r)) return 0;
+    CGFloat winArea = win.bounds.size.width * win.bounds.size.height;
+    return winArea > 0 ? (r.size.width * r.size.height) / winArea : 0;
+}
+
+/// View hiển thị thật (không bị ẩn ở bất kỳ tầng cha nào), chứa tâm màn hình và:
+///  - chiếm >= 60% cửa sổ (video dọc của Reels), hoặc
+///  - rộng gần trọn màn hình và nằm trong một ô (cell) / trang chiếm >= 80% cửa sổ: video ngang hoặc
+///    có viền đen trong Reels. Video trên bảng tin nằm trong ô nhỏ hơn nhiều nên không bị tính.
+static BOOL FXIsFullScreenVisible(UIView *v, UIWindow *win, CGFloat *coverageOut) {
     if (v.window != win) return NO;
     for (UIView *p = v; p; p = p.superview) {
         if (p.hidden || p.alpha < 0.05) return NO;
     }
     CGRect r = CGRectIntersection([v convertRect:v.bounds toView:nil], win.bounds);
-    if (CGRectIsNull(r)) return NO;
-    CGFloat winArea = win.bounds.size.width * win.bounds.size.height;
+    CGFloat cov = FXCoverage(r, win);
+    if (coverageOut) *coverageOut = cov;
     CGPoint center = CGPointMake(CGRectGetMidX(win.bounds), CGRectGetMidY(win.bounds));
-    return CGRectContainsPoint(r, center) && r.size.width * r.size.height >= 0.6 * winArea;
+    if (CGRectIsNull(r) || !CGRectContainsPoint(r, center)) return NO;
+    if (cov >= 0.6) return YES;
+    if (r.size.width < 0.9 * win.bounds.size.width || cov < 0.15) return NO;
+    for (UIView *p = v.superview; p; p = p.superview) {
+        BOOL page = [p isKindOfClass:[UICollectionViewCell class]] || [p isKindOfClass:[UITableViewCell class]] ||
+                    ([p.superview isKindOfClass:[UIScrollView class]] && ((UIScrollView *)p.superview).pagingEnabled);
+        if (!page) continue;
+        CGRect pr = CGRectIntersection([p convertRect:p.bounds toView:nil], win.bounds);
+        return FXCoverage(pr, win) >= 0.8;
+    }
+    return NO;
 }
+
+static double gLastRejectLog, gLastUntrackedScan;
 
 static UIView *FXFindFullScreenVideo(UIWindow *win) {
     UIViewController *top = FXTopViewController();
@@ -39,10 +61,58 @@ static UIView *FXFindFullScreenVideo(UIWindow *win) {
     if (!topView || topView.window != win) return nil;
     // Trình xem story đã có nút tải riêng.
     if ([topView viewWithTag:FX_OVERLAY_TAG]) return nil;
+    UIView *best = nil;
+    CGFloat bestCov = 0;
+    UIView *rejected = nil;
+    CGFloat rejectedCov = 0;
     for (UIView *v in gVideoViews) {
-        if ([v isDescendantOfView:topView] && FXIsFullScreenVisible(v, win)) return v;
+        if (![v isDescendantOfView:topView]) continue;
+        CGFloat cov = 0;
+        if (FXIsFullScreenVisible(v, win, &cov)) {
+            if (cov > bestCov) { best = v; bestCov = cov; }
+        } else if (cov > rejectedCov) {
+            rejected = v;
+            rejectedCov = cov;
+        }
     }
-    return nil;
+    // Chẩn đoán: có video lớn trên màn hình nhưng không đủ điều kiện hiện nút.
+    if (!best && rejected && rejectedCov >= 0.25) {
+        double now = CFAbsoluteTimeGetCurrent();
+        if (now - gLastRejectLog > 5) {
+            gLastRejectLog = now;
+            FXLog(@"reels button: %@ covers %.0f%% but not shown (frame %@, top %@)", NSStringFromClass([rejected class]),
+                  rejectedCov * 100, NSStringFromCGRect([rejected convertRect:rejected.bounds toView:nil]),
+                  NSStringFromClass([top class]));
+        }
+    }
+    // Chẩn đoán: không có video được theo dõi nào, tìm view "Video" lớn chưa có trong danh sách lớp.
+    if (!best && !rejected) {
+        double now = CFAbsoluteTimeGetCurrent();
+        if (now - gLastUntrackedScan > 5) {
+            gLastUntrackedScan = now;
+            NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:topView];
+            NSUInteger budget = 3000;
+            while (queue.count && budget--) {
+                UIView *v = queue.firstObject;
+                [queue removeObjectAtIndex:0];
+                if (v.hidden || v.alpha < 0.05) continue;
+                NSString *n = NSStringFromClass([v class]);
+                if ([n rangeOfString:@"Video" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                    CGRect r = CGRectIntersection([v convertRect:v.bounds toView:nil], win.bounds);
+                    static NSMutableSet *loggedUntracked;
+                    if (!loggedUntracked) loggedUntracked = [NSMutableSet set];
+                    if (FXCoverage(r, win) >= 0.5 && ![loggedUntracked containsObject:n]) {
+                        [loggedUntracked addObject:n];
+                        FXLog(@"reels button: untracked video view %@ covers %.0f%% (top %@)", n, FXCoverage(r, win) * 100,
+                              NSStringFromClass([top class]));
+                        break;
+                    }
+                }
+                [queue addObjectsFromArray:v.subviews];
+            }
+        }
+    }
+    return best;
 }
 
 @interface FXReelsButtonTarget : NSObject
@@ -62,6 +132,9 @@ static UIView *FXFindFullScreenVideo(UIWindow *win) {
 - (void)tick:(NSTimer *)timer {
     UIWindow *win = FXKeyWindow();
     UIView *video = (win && FXPrefBool(FXKeyReelsButton) && gVideoViews.count) ? FXFindFullScreenVideo(win) : nil;
+    if (video != gCurrentVideo && video) {
+        FXLog(@"reels button: show for %@ in %@", NSStringFromClass([video class]), NSStringFromClass([FXTopViewController() class]));
+    }
     gCurrentVideo = video;
     if (!video) {
         gButton.hidden = YES;
