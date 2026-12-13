@@ -1,0 +1,51 @@
+name: "💡 Đề xuất tính năng"
+description: Gợi ý một tính năng mới hoặc cải tiến cho fbxamer.
+title: "[Đề xuất] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: Bạn muốn fbxamer làm gì?
+      placeholder: Ví dụ — Ẩn nút "Tạo tin" trên khay story.
+    validations:
+      required: true
+
+  - type: textarea
+    id: where
+    attributes:
+      label: Ở đâu trong app Facebook?
+      description: Màn hình nào, phần nào (bảng tin, Reels, story, trang cá nhân, Messenger trong app…).
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Vì sao tính năng này hữu ích?
+    validations:
+      required: false
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Mô tả cách hoạt động mong muốn
+      description: Bật/tắt trong cài đặt? Có cần hỏi xác nhận? Bất kỳ chi tiết nào bạn hình dung.
+    validations:
+      required: false
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Ảnh chụp màn hình
+      description: Khoanh vùng phần liên quan. Che tên và ảnh của người khác.
+    validations:
+      required: false
+
+  - type: input
+    id: fb_version
+    attributes:
+      label: Phiên bản Facebook bạn đang dùng
+      placeholder: "589.0.0"
+    validations:
+      required: false

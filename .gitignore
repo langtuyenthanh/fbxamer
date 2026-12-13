@@ -5,3 +5,7 @@ packages/
 *.deb
 dump/
 ipa-decrypt/
+*.log
+candidates.txt
+headers.tar.gz
+*.dylib
