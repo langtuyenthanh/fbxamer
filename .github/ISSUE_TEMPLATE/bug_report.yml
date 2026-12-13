@@ -1,0 +1,166 @@
+name: "🐞 Báo lỗi"
+description: Một tính năng của fbxamer không chạy đúng, hoặc app bị thoát.
+title: "[Lỗi] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã báo lỗi! Điền càng đủ, lỗi càng được sửa nhanh.
+
+        🔒 **Riêng tư:** log có thể chứa ID story, tên người, nội dung bạn đã chạm. Hãy mở file ra xem và
+        **xoá thông tin cá nhân** trước khi gửi. Không bao giờ gửi mật khẩu, mã đăng nhập hay cookie.
+
+  - type: dropdown
+    id: feature
+    attributes:
+      label: Tính năng bị lỗi
+      options:
+        - Xem story ẩn danh (người đăng vẫn thấy tôi đã xem)
+        - Nút 👁 "Đánh dấu đã xem"
+        - Viền xanh trên avatar story không mất
+        - Story tự chuyển sang người khác
+        - Tải story
+        - Quảng cáo vẫn hiện (bảng tin / Reels / story / video)
+        - '"Những người bạn có thể biết" / băng chuyền Reels / bài gợi ý'
+        - Ẩn ô "Bạn đang nghĩ gì?"
+        - Hỏi trước khi thích
+        - Nút tải Reels không hiện / tải không được
+        - Nhấn giữ để tải video
+        - Bị đăng xuất / phải đăng nhập lại
+        - Không mở được cài đặt fbxamer
+        - Xoá cache
+        - App bị thoát (crash) / treo
+        - Khác
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: Chuyện gì đã xảy ra?
+      description: Mô tả ngắn lỗi bạn gặp.
+      placeholder: Ví dụ — Xem hết story của một người lạ, đóng lại, viền xanh trên avatar vẫn còn.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước để gặp lại lỗi
+      description: Liệt kê từng bước, càng cụ thể càng tốt (mở từ đâu, bấm gì).
+      placeholder: |
+        1. Mở Facebook, vào khay story trên bảng tin
+        2. Chạm vào story của ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Bạn mong muốn điều gì?
+      placeholder: Ví dụ — Viền xanh mất đi như khi xem story của bạn bè.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: Lỗi xảy ra thường xuyên không?
+      options:
+        - Lần nào cũng bị
+        - Thỉnh thoảng
+        - Chỉ một lần
+    validations:
+      required: true
+
+  - type: input
+    id: fb_version
+    attributes:
+      label: Phiên bản Facebook
+      description: Hiện ở đầu màn hình cài đặt fbxamer, hoặc trong tên file IPA.
+      placeholder: "589.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: tweak_version
+    attributes:
+      label: Phiên bản fbxamer
+      description: Tên file bạn đã tải ở Releases (ví dụ fbxamer_v0.2.0.deb), hoặc "tự build" kèm ngày build.
+      placeholder: "v0.2.0"
+    validations:
+      required: true
+
+  - type: input
+    id: ios
+    attributes:
+      label: iOS và thiết bị
+      placeholder: "iOS 26.1, iPhone 15"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: Cách cài
+      options:
+        - Sideloadly
+        - Feather
+        - ESign
+        - TrollStore
+        - AltStore / SideStore
+        - Tự build bằng GitHub Actions (build.yml)
+        - Khác
+    validations:
+      required: true
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Cài đặt fbxamer liên quan
+      description: 'Các công tắc liên quan đang bật hay tắt (ví dụ "Xem story ẩn danh — bật, Bỏ viền story — bật").' 
+    validations:
+      required: false
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (rất quan trọng)
+      description: |
+        1. Làm lại thao tác bị lỗi.
+        2. Cài đặt fbxamer → Nâng cao → **Xuất log**.
+        3. Kéo thả file `fbxamer.log` vào ô này (hoặc dán phần liên quan).
+        Nếu lỗi liên quan một nút không được nhận ra (ví dụ nút Thích), bật **Ghi log thao tác chạm** trước khi làm lại.
+      placeholder: Kéo thả file fbxamer.log vào đây
+    validations:
+      required: false
+
+  - type: textarea
+    id: hook_status
+    attributes:
+      label: Trạng thái hook (nếu có mục màu đỏ)
+      description: Cài đặt fbxamer → Nâng cao → Trạng thái hook. Chụp màn hình hoặc ghi lại các mục màu đỏ.
+    validations:
+      required: false
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Ảnh chụp / quay màn hình
+      description: Nếu có. Che tên và ảnh của người khác trước khi gửi.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Xác nhận
+      options:
+        - label: Tôi đã tìm trong các issue cũ và chưa thấy lỗi này.
+          required: true
+        - label: Tôi đang dùng bản fbxamer mới nhất ở Releases (hoặc đã ghi rõ bản tự build).
+          required: false
+        - label: Tôi đã xoá thông tin cá nhân (tên, ID, nội dung riêng tư) khỏi log và ảnh.
+          required: true

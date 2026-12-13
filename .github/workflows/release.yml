@@ -1,0 +1,53 @@
+name: Release fbxamer
+
+# Tạo bản phát hành công khai khi đẩy tag dạng v1.2.3 (ví dụ: git tag v0.2.0 && git push origin v0.2.0).
+# Release CHỈ chứa mã của fbxamer: file .deb và .dylib. Tuyệt đối không đính kèm IPA Facebook
+# (app Facebook thuộc bản quyền của Meta). Người dùng tự chèn .deb/.dylib vào IPA của họ.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          brew install make ldid dpkg
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+
+      - name: Install Theos
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Build .deb
+        run: |
+          make clean package FINALPACKAGE=1
+          ls -la packages
+
+      - name: Extract .dylib
+        run: |
+          DEB=$(ls packages/*.deb | head -n1)
+          mkdir -p out extracted
+          dpkg-deb -x "$DEB" extracted
+          DYLIB=$(find extracted -name 'fbxamer.dylib' | head -n1)
+          if [[ -z "$DYLIB" ]]; then echo "::error::Không tìm thấy fbxamer.dylib trong .deb"; exit 1; fi
+          cp "$DEB" "out/fbxamer_${GITHUB_REF_NAME}.deb"
+          cp "$DYLIB" "out/fbxamer_${GITHUB_REF_NAME}.dylib"
+          ls -la out
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: fbxamer ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            out/*.deb
+            out/*.dylib

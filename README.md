@@ -1,113 +1,169 @@
 # fbxamer
 
-Tweak cho app **Facebook** trên iOS 15 – 26.x (đã thiết kế cho iOS 26.6.2), cài bằng **sideload IPA**.
+Tweak mã nguồn mở cho app **Facebook trên iPhone** (cài bằng sideload IPA, không cần jailbreak).
+Xem story ẩn danh, chặn quảng cáo, tải video Reels, giữ đăng nhập… gói gọn trong một file tweak.
 
-Tham khảo: [Glow](https://github.com/dayanch96/Glow) (tính năng, cách inject) và
-[facebook-no-ads](https://github.com/haoict/facebook-no-ads) (hook seen/quảng cáo cũ).
+> *English:* fbxamer is an open-source, unofficial tweak for the Facebook iOS app (sideloaded IPA):
+> anonymous story viewing, ad blocking, Reels/video download and more. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for developers.
+
+> [!WARNING]
+> - fbxamer là dự án **không chính thức**, không liên quan tới Meta/Facebook.
+> - Dùng app đã chỉnh sửa có thể vi phạm điều khoản của Facebook; tài khoản có thể bị giới hạn. Bạn tự chịu trách nhiệm khi sử dụng.
+> - Repo **không cung cấp file IPA Facebook** (app Facebook thuộc bản quyền của Meta). Bạn tự chuẩn bị IPA, fbxamer chỉ cung cấp file tweak.
+
+---
 
 ## Tính năng
 
-| Nhóm | Tính năng |
-|---|---|
-| Story | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn hay chưa theo dõi, Page. Viền xanh trên avatar vẫn mất sau khi xem, kể cả người lạ (chỉ đánh dấu trên máy). Có nút 👁 "Đánh dấu đã xem" (hỏi xác nhận trước khi gửi), và không tự chuyển sang story người khác (bật sẵn) |
-| Quảng cáo | Ẩn bài "Được tài trợ" trên bảng tin, chặn quảng cáo trong story. Ẩn "Những người bạn có thể biết", bài viết gợi ý và băng chuyền Reels |
-| Tải xuống | Nút ⬇︎ nổi ở cạnh phải khi xem Reels/video toàn màn hình: bấm là tải ngay bản tốt nhất (HD > SD > DASH ghép hình + tiếng). Nhấn giữ video trên bảng tin hoặc Reels để tải bản HD/SD. Nút ⬇︎ trong trình xem story để lưu ảnh hoặc video vào Ảnh |
-| Sideload | Giữ đăng nhập sau khi tắt app: chuyển keychain access group và app group container của Meta sang của bản đã ký |
-| Bảng tin | Ẩn ô "Bạn đang nghĩ gì?", ẩn khay story, **hỏi trước khi thích** (bài viết, video, Reels; bật sẵn), xoá cache |
-| Nâng cao | Trạng thái hook, quét class ngay trên máy, nhập hook mới từ clipboard mà không cần build lại, bộ chặn seen qua mạng, log GraphQL |
+✅ hoạt động trên Facebook 589.0.0 · 🧪 đang thử nghiệm · ❌ chưa hoạt động
 
-**Mở cài đặt:** **chạm và giữ 3 ngón** lên màn hình khoảng 1 giây, hoặc chạm nhanh 2 lần bằng 3 ngón. Cử chỉ được bắt trong `UIApplication sendEvent:` nên Facebook không chặn được. Giao diện tự chọn tiếng Việt hoặc tiếng Anh theo ngôn ngữ máy.
+### Story
+| | Tính năng |
+|---|---|
+| ✅ | **Xem story ẩn danh với mọi người**: bạn bè, người lạ, người chưa kết bạn, Page. Người đăng không thấy tên bạn trong danh sách người xem. |
+| ✅ | Nút 👁 **"Đánh dấu đã xem"** trong trình xem story: khi muốn người đăng biết bạn đã xem, bấm nút này (có hỏi xác nhận). |
+| ✅ | **Không tự chuyển** sang story của người khác khi xem hết story của một người. |
+| 🧪 | Nút ⬇︎ **tải ảnh/video story** về Ảnh. |
+| 🧪 | Chặn quảng cáo xen giữa các story. |
+| 🧪 | Bỏ viền xanh trên avatar sau khi xem ẩn danh (chỉ trên máy bạn). |
 
 > Trả lời, thả cảm xúc hay nhắn tin từ story **vẫn** khiến người đăng biết bạn đã xem.
 
-## Trạng thái với Facebook 589.0.0
+### Bảng tin & Reels
+| | Tính năng |
+|---|---|
+| ✅ | **Chặn quảng cáo "Được tài trợ"** trên bảng tin, Reels, Video. Quảng cáo bị chặn từ nguồn nên không hiện lên rồi mới biến mất. |
+| ✅ | Ẩn **"Những người bạn có thể biết"**. |
+| ✅ | Ẩn **băng chuyền Reels** trên bảng tin. |
+| 🧪 | Ẩn bài viết gợi ý (từ trang/người bạn chưa theo dõi). |
+| 🧪 | Ẩn ô **"Bạn đang nghĩ gì?"**. |
+| ✅ | **Hỏi trước khi thích** bài viết, video, Reels, tránh bấm nhầm. |
+| ❌ | Ẩn khay story trên bảng tin. |
 
-Hook đã xác nhận bằng class-dump (chưa thử trên máy):
+### Tải xuống
+| | Tính năng |
+|---|---|
+| ✅ | Nút ⬇︎ nổi ở cạnh phải khi xem **Reels** / video toàn màn hình: bấm là tải ngay chất lượng tốt nhất. |
+| ✅ | **Nhấn giữ** video trên bảng tin hoặc Reels để chọn tải HD/SD. |
 
-| Tính năng | Hook | Trạng thái |
-|---|---|---|
-| Ẩn danh story (mọi người) | Chặn gửi: `FBSnacksBucketsSeenStateManager` ×3, `FBSnacksUnifiedSeenStateMutator` ×3 và `-_markThreadsAsSeen:…:completion:` (8 tham số, hook riêng) | Có hook (đã thử trên máy) |
-| Bỏ viền story đã xem (người lạ) | Ghi lại bucket bị chặn ở `_sendSeenThreadIDsWithBucket:session:`; khi trình xem khuất đi, gọi `FBSnacksBucket -setIsSeen:` và `-setHasSeenBucketWithID:lastSeenThreadID:isLastIndex:` (`FBSnacksSurfaceAwareSeenStateWriter`, `FBSnacksBucketSeenStateTracker`) — chỉ trên máy | Có hook (chưa thử trên máy) |
-| Không tự chuyển story | `FBSnacksViewerConfiguration -autoForwardDisabled`, `FBSnacksViewerBucketsNavigator -_advanceToNextBucketIfPossibleWithNavigationAction:` (chặn khi không có thao tác chạm trong ~1 giây) | Có hook |
-| Quảng cáo trong story | `FBSnacksAdsPaginatingFetcher` (không tải quảng cáo) | Có hook |
-| Ẩn ô đăng bài | `FBNewsFeedViewControllerConfiguration -shouldHideCreationBarAndPublisherBar` | Có hook |
-| Tải video / story | `VideoContainerView`, `FBVideoPlaybackItem`/`FNFVideoPlaybackItem` HD/SD/DASH, ghi nhận bộ phát qua `-currentVideoPlaybackItem` (`FBVideoPlaybackController`, `FNFVideoPlaybackController`, `FBSnacksVideoManager`) | Có hook |
-| Ẩn "Được tài trợ" | Chặn từ nguồn: section quảng cáo của pool bảng tin (`FBCSRDefaultDataSourceModelPoolSection` có ranker `FBNewsFeedSponsoredRanker`) không được cấp bài (`_isWrappedModelAvailableToVend:` → NO, `availableValidCount` → 0). Dự phòng: `-alv2_isSponsored`/`-isAd` của `FBStoryImpressionableView`, `FBMerlinALv2ImpressionableBackingView`, `FBUnifiedImpressionComponentBackingView`; view chỉ có ở quảng cáo (`FBFeedAdsProfileGlimpseTriggerView`, `FBFeedAdHeatmapPassthroughView`) và tiêu đề "Mở trang của nhà quảng cáo"; quét ô đang hiển thị của `FBNewsFeedCollectionView` → ẩn và thu ô | Có hook (chưa thử trên máy) |
-| Nút tải Reels | Theo dõi view video toàn màn hình (cùng class với nhấn giữ) | Có hook |
-| Giữ đăng nhập | fishhook `SecItem*`, `NSFileManager -containerURLForSecurityApplicationGroupIdentifier:` | Có hook |
-| Hỏi trước khi thích | `CKComponentGestureActionForwarder -handleGesture:`, `UIControl -sendAction:to:forEvent:`; nhận diện nút Thích theo tên class/component/nhãn trợ năng | Có hook (chưa thử trên máy; dùng *Ghi log thao tác chạm* để dò nếu chưa bắt được) |
-| Quảng cáo trong Reels | Section "Sponsored" của pool Reels/Video (`FBReelsAdsUnifiedRanker`, `FBCSROneSignalDataModelRanker`) — cùng cơ chế chặn từ nguồn | Đã thấy chặn trong log |
-| PYMK, băng chuyền Reels, bài gợi ý | Lọc từng bài ở `_isWrappedModelAvailableToVend:` theo `category` + tên loại GraphQL của `node`; section "Shorts" = Reels. Log `feed kind: …` để chỉnh bộ lọc | Có hook (đang hoàn thiện bộ lọc) |
-| Khay story | — | **Chưa hỗ trợ** trên 589 |
+### Khác
+| | Tính năng |
+|---|---|
+| ✅ | **Giữ đăng nhập**: bản sideload không còn bắt đăng nhập lại mỗi lần mở app. |
+| ✅ | Xoá cache Facebook để giải phóng dung lượng (ảnh/video đã lưu tạm; không đăng xuất). |
+| ✅ | Giao diện tiếng Việt / tiếng Anh theo ngôn ngữ máy. |
 
-## Ẩn danh story hoạt động thế nào
+---
 
-Server chỉ biết bạn đã xem story khi app gửi tín hiệu "seen". Tín hiệu này giống nhau dù người đăng là bạn bè hay người lạ. fbxamer chặn tín hiệu ở hai lớp:
+## Cần chuẩn bị
 
-1. **Lớp 1: hook ObjC** (`Sources/Features/FXHookTables.m`, kind `seen`). Lớp này thay các method gửi seen của Facebook bằng no-op. Mỗi lời gọi bị chặn được giữ lại, để nút 👁 có thể phát lại khi bạn muốn.
-2. **Lớp 2: NetGuard** (`FXSeenNetGuard.m`). Lớp này chặn các request GraphQL có `X-FB-Friendly-Name` khớp mẫu mutation seen, nếu request đó đi qua `NSURLSession`.
+1. **iPhone/iPad iOS 15 trở lên.**
+2. **File IPA Facebook đã giải mã (decrypted).** fbxamer không cung cấp file này. Bản đã thử: **Facebook 589.0.0**. Bản Facebook khác có thể làm một số tính năng ngừng hoạt động.
+3. **Một công cụ cài app sideload có hỗ trợ chèn tweak**, ví dụ:
+   - **Sideloadly** (chạy trên máy tính Windows/macOS, dùng Apple ID của bạn).
+   - **Feather** hoặc **ESign** (chạy ngay trên iPhone, cần chứng chỉ ký).
+   - **TrollStore** (nếu iPhone của bạn hỗ trợ).
+4. **File tweak fbxamer**: tải ở trang [Releases](../../releases) (`fbxamer_vX.Y.Z.deb` hoặc `fbxamer_vX.Y.Z.dylib`).
 
-Story mở từ trang cá nhân, tìm kiếm, link hay Page có thể dùng **đường gửi seen khác** với khay story trên bảng tin. Vì vậy sau mỗi bản Facebook mới cần kiểm tra lại đủ các đường này (xem mục Kiểm thử).
+---
 
-## Build và cài (GitHub Actions)
+## Cài đặt
 
-1. Đẩy repo này lên GitHub (có thể để private), rồi bật Actions.
-2. Chuẩn bị một **IPA Facebook đã giải mã** có link tải trực tiếp.
-3. **Dump header** (chạy mỗi khi đổi bản Facebook): vào Actions → *Dump Facebook headers* → Run, dán link IPA, rồi tải artifact `fb-<version>-dump` (gồm `candidates.txt` và `headers.tar.gz`).
-4. Cập nhật tên class/method trong `Sources/Features/FXHookTables.m` theo `candidates.txt`.
-5. **Build IPA:** Actions → *Build fbxamer* → Run, dán link IPA. Kết quả nằm trong một Release nháp: `fbxamer_FB_<version>.ipa` và file `.deb`.
-6. Ký và cài bằng TrollStore, AltStore/SideStore, Sideloadly hoặc chứng chỉ của bạn.
+### Cách 1 (khuyên dùng): chèn tweak bằng công cụ sideload
 
-Mỗi lần push, workflow cũng tự build `.deb` để kiểm tra lỗi biên dịch.
+1. Tải file `.deb` (hoặc `.dylib`) mới nhất ở [Releases](../../releases).
+2. Mở công cụ sideload, chọn file IPA Facebook của bạn.
+3. Tìm mục **chèn tweak / dylib** (thường tên là *Inject dylibs*, *Tweaks* hoặc *Add tweak*), rồi thêm file fbxamer vừa tải.
+   - Sideloadly: bấm **Advanced options**, thêm file vào phần chèn dylib/tweak.
+   - Feather / ESign: khi ký IPA, thêm file vào mục tweak.
+4. Ký và cài như bình thường.
+5. Mở Facebook. Lần đầu sẽ có thông báo chào mừng của fbxamer.
 
-### Build local (macOS + Theos)
-```bash
-make package FINALPACKAGE=1
-```
+> Nếu máy đã có Facebook bản App Store, hãy đổi **Bundle ID** khi ký (để cài song song) hoặc gỡ bản gốc trước.
 
-## Cập nhật hook không cần build lại
+### Cách 2: tự build IPA bằng GitHub Actions (không cần máy tính mạnh)
 
-Vào Cài đặt fbxamer → Nâng cao:
+Dành cho người có tài khoản GitHub và một link tải trực tiếp tới IPA Facebook đã giải mã **của bạn**.
 
-1. Chọn **Quét class liên quan story/seen**. Thao tác này tạo `scan.txt` kèm danh sách JSON ứng viên.
-2. Chép JSON đã chọn lọc vào clipboard, rồi chọn **Nhập hook từ clipboard**. Ví dụ:
-   ```json
-   [{"cls":"FBSnacksBucketsSeenStateManager","sel":"_sendSeenThreadIDsWithBucket:session:","kind":"seen","pref":"anonStory"}]
-   ```
-   `kind` có thể là: `seen`, `seen-local`, `noop`, `yes`, `ad`, `pymk`, `suggested`, `reels`, `feed`, `confirm`, `auto` (bỏ qua lời gọi khi người dùng không chạm màn hình).
-3. Bật **Ghi log GraphQL**, xem vài story, rồi chọn **Xuất log**. Các dòng `[net] … <friendly-name>` cho biết tên mutation seen. Thêm tên đó vào **Mẫu tên mutation seen**.
+1. Bấm **Fork** để có bản sao repo trong tài khoản của bạn.
+2. Trong repo vừa fork: **Actions** → bật Actions nếu được hỏi → chọn **Build fbxamer** → **Run workflow**.
+3. Dán link IPA, đặt tên app (mặc định "Facebook"), Bundle ID (để trống nếu không đổi) → **Run workflow**.
+4. Chờ khoảng 5–10 phút. Vào **Releases** của repo bạn: có một **bản nháp (Draft)** chứa `fbxamer_FB_<phiên bản>.ipa`.
+5. Tải IPA về, ký và cài bằng công cụ sideload.
 
-## Kiểm thử ẩn danh
+> ⚠️ **Không bấm "Publish"** bản nháp đó và đừng chia sẻ file IPA: nó chứa app Facebook, thuộc bản quyền của Meta.
+> Link IPA bạn dán được ẩn khỏi log của Actions. Tải xong thì nên xoá bản nháp.
 
-1. Dùng một tài khoản phụ **B** đăng story công khai. B **không** là bạn bè và **không** theo dõi tài khoản chính **A**.
-2. Trên A (có fbxamer), xem story của B qua từng đường:
-   - khay story trên bảng tin
-   - trang cá nhân của B
-   - tìm kiếm
-   - link chia sẻ
-   - story của một Page lạ
-3. Sau 5–10 phút, mở danh sách người xem trên B: **A không được có trong danh sách**.
-4. Lặp lại với một người bạn và một người đang theo dõi.
-5. Đối chứng:
-   - Tắt "Xem story ẩn danh" rồi xem lại: A phải xuất hiện.
-   - Bấm 👁: A phải xuất hiện.
+---
 
-## Cấu trúc
+## Sử dụng
 
-```
-Sources/
-  Tweak.m                     khởi động
-  FXHookEngine.{h,m}          engine hook theo bảng (seen/noop/filter/confirm), phát lại lời gọi seen
-  FXCompat.{h,m}              swizzle, getter an toàn, nạp framework FB, log
-  FXPrefs / FXL10n / FXUI     cài đặt, chuỗi vi/en, toast/alert/HUD
-  FXFeedFilter.{h,m}          nhận diện quảng cáo/PYMK/gợi ý/Reels
-  Vendor/fishhook.{c,h}       rebind hàm C (SecItem*) cho bản sửa đăng nhập
-  Features/                   bảng hook, NetGuard, nút trong trình xem, nút tải Reels, tải media, cache, sửa lỗi sideload
-  UI/                         màn hình cài đặt, lối vào
-.github/workflows/            build.yml (deb + IPA), dump.yml (class-dump)
-```
+### Mở cài đặt fbxamer
+- **Chạm và giữ 3 ngón tay** lên màn hình khoảng 1 giây, **hoặc** chạm nhanh 2 lần bằng 3 ngón.
+- Hoặc **nhấn giữ** thanh tab dưới cùng của Facebook.
 
-## Lưu ý
+Trong cài đặt, bạn bật/tắt từng tính năng. Một số mục cần mở lại app mới có tác dụng (có ghi chú bên dưới mục đó).
 
-- Chỉ dùng cho tài khoản của bạn. Việc sửa đổi app có thể vi phạm điều khoản của Facebook, nên tài khoản có thể bị giới hạn.
-- Tên class/method của Facebook thay đổi theo từng bản. Hook đỏ trong *Trạng thái hook* nghĩa là cần cập nhật bảng hook.
+### Xem story ẩn danh
+Bật sẵn. Cứ xem story như bình thường. Muốn người đăng biết bạn đã xem: bấm nút 👁 ở góc trên của trình xem story.
+
+### Tải Reels / video
+- Khi xem Reels: bấm nút ⬇︎ ở cạnh phải. Video được lưu vào **Ảnh**.
+- Trên bảng tin: **nhấn giữ** video → chọn HD hoặc SD.
+- Lần đầu tải, iPhone sẽ hỏi quyền **thêm vào Ảnh**: chọn Cho phép.
+
+### Bật/tắt ẩn PYMK, Reels, bài gợi ý
+Các bài đã có sẵn trên bảng tin không tự mất. Sau khi đổi cài đặt, **kéo bảng tin xuống để tải lại**.
+Facebook chỉ chèn "Những người bạn có thể biết" thỉnh thoảng, nên tắt tuỳ chọn rồi có thể phải chờ một lúc mới thấy lại.
+
+---
+
+## Câu hỏi thường gặp
+
+**Tôi vẫn bị bắt đăng nhập lại mỗi lần mở app?**
+Kiểm tra mục *Nâng cao → Giữ đăng nhập (sideload)* đang bật, rồi đăng nhập lại một lần và mở lại app. Nếu vẫn lỗi, hãy [báo lỗi](#báo-lỗi).
+
+**Sau khi cập nhật Facebook, tính năng ngừng hoạt động?**
+Mỗi bản Facebook có thể đổi tên các thành phần bên trong. Vào *Cài đặt fbxamer → Nâng cao → Trạng thái hook*: mục màu đỏ là phần cần cập nhật. Hãy mở issue loại **"Facebook bản mới làm hỏng tweak"**.
+
+**Xem ẩn danh có chắc chắn không?**
+fbxamer chặn tín hiệu "đã xem" ở nhiều lớp và đã được thử với tài khoản phụ. Tuy vậy Facebook có thể thay đổi bất cứ lúc nào. Nếu cần chắc chắn, hãy tự thử: dùng một tài khoản phụ đăng story, xem bằng tài khoản chính, rồi kiểm tra danh sách người xem.
+
+**"Xoá cache" có làm mất gì không?**
+Chỉ xoá ảnh/video Facebook lưu tạm để giải phóng dung lượng. Không đăng xuất, không mất cài đặt. Đừng bấm khi đang tải video.
+
+**Tweak có thu thập dữ liệu của tôi không?**
+Không. fbxamer không gửi dữ liệu đi đâu cả. Log chỉ lưu trong máy bạn và chỉ được chia sẻ khi bạn tự bấm *Xuất log*.
+
+---
+
+## Báo lỗi
+
+Vào tab [**Issues**](../../issues/new/choose) → chọn mẫu phù hợp và điền theo hướng dẫn:
+
+- 🐞 **Báo lỗi**: một tính năng không chạy đúng, app bị thoát.
+- 🔄 **Facebook bản mới làm hỏng tweak**: sau khi đổi bản Facebook.
+- 💡 **Đề xuất tính năng**.
+
+**Cách lấy log** (giúp sửa lỗi nhanh hơn rất nhiều):
+1. Làm lại thao tác bị lỗi.
+2. Mở cài đặt fbxamer → **Nâng cao → Xuất log** → lưu hoặc chia sẻ file `fbxamer.log`.
+3. Kéo thả file vào ô log khi tạo issue.
+
+> 🔒 Log có thể chứa ID story, tên người hoặc nội dung bạn đã chạm (nếu bật *Ghi log thao tác chạm*). Mở file ra xem và **xoá thông tin cá nhân** trước khi gửi. Không bao giờ gửi mật khẩu hay mã đăng nhập.
+
+---
+
+## Đóng góp & phát triển
+
+Mọi đóng góp đều được hoan nghênh. Tài liệu kỹ thuật (cách hoạt động, build, cập nhật hook cho bản Facebook mới, đọc log): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Giấy phép
+
+- Mã nguồn fbxamer: [MIT](LICENSE).
+- Mã của bên thứ ba (fishhook, BSD 3-Clause): xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- "Facebook", "Meta", "Reels" là nhãn hiệu của Meta Platforms, Inc. fbxamer không liên kết, không được Meta tài trợ hay xác nhận.
+
+## Cảm ơn
+
+Ý tưởng tham khảo từ [Glow](https://github.com/dayanch96/Glow) và [facebook-no-ads](https://github.com/haoict/facebook-no-ads).

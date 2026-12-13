@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 Hướng dẫn cài đặt & câu hỏi thường gặp
+    url: https://github.com/langtuyenthanh/fbxamer#câu-hỏi-thường-gặp
+    about: Xem hướng dẫn và câu hỏi thường gặp trước khi mở issue.

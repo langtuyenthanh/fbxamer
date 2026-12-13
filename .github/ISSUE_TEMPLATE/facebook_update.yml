@@ -1,0 +1,72 @@
+name: "🔄 Facebook bản mới làm hỏng tweak"
+description: Sau khi đổi sang một phiên bản Facebook khác, một hoặc nhiều tính năng ngừng hoạt động.
+title: "[Facebook mới] "
+labels: ["facebook-update"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mỗi bản Facebook có thể đổi tên các thành phần bên trong, khiến hook của fbxamer không còn khớp.
+        ⚠️ **Không đính kèm file IPA** hay link tải IPA vào issue (app Facebook thuộc bản quyền của Meta).
+
+  - type: input
+    id: fb_new
+    attributes:
+      label: Phiên bản Facebook mới (đang lỗi)
+      placeholder: "595.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: fb_old
+    attributes:
+      label: Phiên bản Facebook cũ (còn chạy tốt), nếu biết
+      placeholder: "589.0.0"
+    validations:
+      required: false
+
+  - type: input
+    id: tweak_version
+    attributes:
+      label: Phiên bản fbxamer
+      placeholder: "v0.2.0"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: broken
+    attributes:
+      label: Những tính năng không còn hoạt động
+      options:
+        - label: Xem story ẩn danh
+        - label: Nút 👁 / không tự chuyển story / tải story
+        - label: Chặn quảng cáo
+        - label: Ẩn PYMK / băng chuyền Reels / bài gợi ý
+        - label: Tải Reels / video
+        - label: Hỏi trước khi thích
+        - label: Giữ đăng nhập
+        - label: Mở cài đặt fbxamer
+        - label: App bị thoát ngay khi mở
+
+  - type: textarea
+    id: hook_status
+    attributes:
+      label: Trạng thái hook
+      description: Cài đặt fbxamer → Nâng cao → **Trạng thái hook**. Chụp màn hình hoặc ghi lại các mục màu đỏ (tên class/method).
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Mở app, thử các tính năng bị lỗi, rồi Cài đặt fbxamer → Nâng cao → **Xuất log** và kéo thả file `fbxamer.log` vào đây. Xoá thông tin cá nhân trước khi gửi.
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Ghi chú thêm
+    validations:
+      required: false

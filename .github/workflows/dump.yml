@@ -1,16 +1,15 @@
 name: Dump Facebook headers
 
 # Class-dump IPA Facebook đã giải mã để tìm đúng tên class/method cho FXHookTables.m.
+#
+# BẢN QUYỀN: header class-dump và candidates.txt được trích từ file chạy của Facebook (thuộc Meta).
+# Artifact của repo PUBLIC thì ai cũng tải được, nên workflow này CHỈ chạy trong repo PRIVATE
+# (ví dụ một bản sao private dành cho người bảo trì). Trong repo public, job sẽ bị bỏ qua.
 on:
   workflow_dispatch:
     inputs:
       ipa_url:
         description: "Link tải trực tiếp IPA Facebook ĐÃ GIẢI MÃ (để trống nếu dùng release tag bên dưới)"
-        required: false
-        default: ""
-        type: string
-      ipa_release_tag:
-        description: "Hoặc: tag của Release trong CHÍNH repo này có đính kèm file .ipa (dùng được với repo private)"
         required: false
         default: ""
         type: string
@@ -20,6 +19,8 @@ permissions:
 
 jobs:
   dump:
+    # Không bao giờ chạy trong repo public (xem ghi chú bản quyền ở trên).
+    if: ${{ github.event.repository.private }}
     runs-on: macos-latest
     steps:
       - name: Hide sensitive inputs
@@ -31,16 +32,9 @@ jobs:
       - name: Download and unpack IPA
         env:
           IPA_URL: ${{ inputs.ipa_url }}
-          IPA_TAG: ${{ inputs.ipa_release_tag }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ -n "$IPA_TAG" ]]; then
-            gh release download "$IPA_TAG" --repo "$GITHUB_REPOSITORY" --pattern "*.ipa" --output facebook.ipa
-          elif [[ -n "$IPA_URL" ]]; then
-            wget -q -O facebook.ipa "$IPA_URL"
-          else
-            echo "::error::Cần nhập ipa_url hoặc ipa_release_tag"; exit 1
-          fi
+          if [[ -z "$IPA_URL" ]]; then echo "::error::Cần nhập ipa_url"; exit 1; fi
+          wget -q -O facebook.ipa "$IPA_URL"
           unzip -q facebook.ipa -d ipa
           APP=$(ls -d ipa/Payload/*.app)
           echo "APP=$APP" >> "$GITHUB_ENV"
