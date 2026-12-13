@@ -81,6 +81,27 @@ Xem story ẩn danh, chặn quảng cáo, tải video Reels, giữ đăng nhập
 
 > Nếu máy đã có Facebook bản App Store, hãy đổi **Bundle ID** khi ký (để cài song song) hoặc gỡ bản gốc trước.
 
+### Lần đầu mở app: bật Chế độ nhà phát triển và tin cậy nhà phát triển
+
+Nếu bấm vào app mà iPhone báo *"Nhà phát triển không được tin cậy"* hoặc *"Cần Chế độ nhà phát triển"*, hãy làm 2 bước sau. Mỗi Apple ID hoặc chứng chỉ chỉ cần làm **một lần**.
+
+**Bước 1: bật Chế độ nhà phát triển** (iOS 16 trở lên; thường cần khi ký bằng Apple ID qua Sideloadly hoặc SideStore)
+1. Vào **Cài đặt → Quyền riêng tư & Bảo mật → Chế độ nhà phát triển** (*Settings → Privacy & Security → Developer Mode*).
+   Mục này chỉ hiện **sau khi** đã cài ít nhất một app sideload. Không thấy thì cài app trước rồi quay lại.
+2. Bật công tắc → chọn **Khởi động lại**.
+3. Sau khi máy mở lại, mở khoá máy, chọn **Bật** ở thông báo hiện ra rồi nhập mật mã.
+
+**Bước 2: tin cậy nhà phát triển**
+1. Vào **Cài đặt → Cài đặt chung → Quản lý VPN & thiết bị** (*Settings → General → VPN & Device Management*).
+2. Ở mục **App nhà phát triển**, chọn Apple ID (hoặc tên chứng chỉ) bạn đã dùng để ký.
+3. Bấm **Tin cậy "…"** → **Tin cậy**. Cần có mạng Internet ở bước này.
+
+Giờ mở Facebook là chạy được.
+
+> **Ký bằng Apple ID miễn phí, app chỉ chạy 7 ngày.** Trước khi hết hạn, hãy ký và cài lại **đúng file đó bằng đúng Apple ID đó**. Như vậy dữ liệu và đăng nhập được giữ nguyên.
+> - Sideloadly: cắm máy vào máy tính rồi cài lại, hoặc bật **Automatic refresh**. Với tuỳ chọn này, máy tính phải đang bật và iPhone phải chung Wi-Fi với máy tính.
+> - SideStore: tự gia hạn ngay trên iPhone.
+
 ### Cách 2: tự build IPA bằng GitHub Actions (không cần máy tính mạnh)
 
 Dành cho người có tài khoản GitHub và một link tải trực tiếp tới IPA Facebook đã giải mã **của bạn**.
@@ -119,6 +140,10 @@ Facebook chỉ chèn "Những người bạn có thể biết" thỉnh thoảng,
 ---
 
 ## Câu hỏi thường gặp
+
+**Bấm vào app không mở được, hoặc mở xong văng ra ngay?**
+- Nếu là lần đầu cài: làm theo mục [bật Chế độ nhà phát triển và tin cậy nhà phát triển](#lần-đầu-mở-app-bật-chế-độ-nhà-phát-triển-và-tin-cậy-nhà-phát-triển).
+- Nếu trước đó vẫn dùng bình thường: nhiều khả năng app đã hết hạn 7 ngày. Hãy ký và cài lại.
 
 **Tôi vẫn bị bắt đăng nhập lại mỗi lần mở app?**
 Kiểm tra mục *Nâng cao → Giữ đăng nhập (sideload)* đang bật, rồi đăng nhập lại một lần và mở lại app. Nếu vẫn lỗi, hãy [báo lỗi](#báo-lỗi).
