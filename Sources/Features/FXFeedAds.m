@@ -411,12 +411,84 @@ static void FXTryFeedScanHook(void) {
     FXLog(@"ads: feed scan hook %@", oFeedLayout ? @"OK" : @"failed");
 }
 
+#pragma mark - C. Chặn từ nguồn: phần "quảng cáo" của pool bảng tin không cấp bài nào
+
+// Bảng tin 589 dùng client-side ranking (CSR): bài được lấy dần từ các "section" của pool
+// (FBCSRDefaultDataSourceModelPoolSection). Section quảng cáo dùng ranker FBNewsFeedSponsoredRanker.
+// Cho section đó trả lời "không còn bài hợp lệ để cấp" -> quảng cáo không bao giờ được chèn vào feed,
+// chỗ trống được lấp bằng bài thường. Lớp ẩn theo view (A, B) vẫn giữ làm dự phòng.
+
+static const void *kFXAdSectionKey = &kFXAdSectionKey;
+
+static BOOL FXIsAdPoolSection(id section) {
+    NSNumber *cached = objc_getAssociatedObject(section, kFXAdSectionKey);
+    if (cached) return cached.boolValue;
+    NSString *rankerName = nil, *ident = nil;
+    Ivar iv = class_getInstanceVariable(object_getClass(section), "_ranker");
+    if (iv) {
+        id ranker = object_getIvar(section, iv);
+        if (ranker) rankerName = NSStringFromClass([ranker class]);
+    }
+    id idv = FXSafeObject(section, @"identifier");
+    if ([idv isKindOfClass:[NSString class]]) ident = idv;
+    BOOL ad = (rankerName && [rankerName rangeOfString:@"Sponsored" options:NSCaseInsensitiveSearch].location != NSNotFound) ||
+              (ident && [ident rangeOfString:@"sponsor" options:NSCaseInsensitiveSearch].location != NSNotFound);
+    objc_setAssociatedObject(section, kFXAdSectionKey, @(ad), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    FXLog(@"ads: pool section %@ ranker=%@ -> %@", ident ?: @"?", rankerName ?: @"?", ad ? @"QUẢNG CÁO (chặn cấp bài)" : @"bài thường");
+    return ad;
+}
+
+static void FXInstallAdPoolBlock(void) {
+    static BOOL done;
+    if (done) return;
+    Class cls = NSClassFromString(@"FBCSRDefaultDataSourceModelPoolSection");
+    if (!cls) return;
+    done = YES;
+
+    SEL selAvail = NSSelectorFromString(@"_isWrappedModelAvailableToVend:");
+    __block IMP oAvail = NULL;
+    oAvail = FXSwizzle(cls, selAvail, imp_implementationWithBlock(^BOOL(id self, id wrapped) {
+        if (FXPrefBool(FXKeyNoAds) && FXIsAdPoolSection(self)) return NO;
+        return ((BOOL (*)(id, SEL, id))oAvail)(self, selAvail, wrapped);
+    }));
+
+    SEL selCount = NSSelectorFromString(@"availableValidCount");
+    __block IMP oCount = NULL;
+    oCount = FXSwizzle(cls, selCount, imp_implementationWithBlock(^unsigned long long(id self) {
+        if (FXPrefBool(FXKeyNoAds) && FXIsAdPoolSection(self)) return 0;
+        return ((unsigned long long (*)(id, SEL))oCount)(self, selCount);
+    }));
+
+    SEL selAll = NSSelectorFromString(@"allAvailableValidWrappedModels");
+    __block IMP oAll = NULL;
+    oAll = FXSwizzle(cls, selAll, imp_implementationWithBlock(^id(id self) {
+        id r = ((id (*)(id, SEL))oAll)(self, selAll);
+        if (FXPrefBool(FXKeyNoAds) && FXIsAdPoolSection(self)) {
+            if ([r isKindOfClass:[NSArray class]]) return @[];
+            if ([r isKindOfClass:[NSOrderedSet class]]) return [NSOrderedSet orderedSet];
+            if ([r isKindOfClass:[NSSet class]]) return [NSSet set];
+        }
+        return r;
+    }));
+
+    for (NSArray *h in @[ @[@"_isWrappedModelAvailableToVend:", [NSValue valueWithPointer:(const void *)oAvail]],
+                          @[@"availableValidCount", [NSValue valueWithPointer:(const void *)oCount]],
+                          @[@"allAvailableValidWrappedModels", [NSValue valueWithPointer:(const void *)oAll]] ]) {
+        BOOL ok = [h[1] pointerValue] != NULL;
+        FXRecordHook(FXKeyNoAds, @"FBCSRDefaultDataSourceModelPoolSection", h[0], @"ad-pool",
+                     ok ? FXHookStateInstalled : FXHookStateMissingMethod, nil);
+        FXLog(@"ads: pool hook %@ %@", h[0], ok ? @"OK" : @"missing");
+    }
+}
+
 #pragma mark - Install
 
 void FXInstallFeedAds(void) {
+    FXInstallAdPoolBlock();
     FXTryImpressionHooks();
     FXTryFeedScanHook();
     FXOnImagesAdded(^{
+        FXInstallAdPoolBlock();
         FXTryImpressionHooks();
         FXTryFeedScanHook();
     });
