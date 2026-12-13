@@ -8,8 +8,15 @@
 //      chỉ có trong quảng cáo (FBFeedAdsProfileGlimpseTriggerView, FBFeedAdHeatmapPassthroughView).
 //   B. Quét các ô đang hiển thị của FBNewsFeedCollectionView (khi nó layout, có giới hạn tần suất):
 //      tìm trong ô bất kỳ view nào trả lời alv2_isSponsored/isAd = YES -> ẩn; không có -> hiện lại.
-// Ô bị ẩn được thu về cao 1pt qua collectionView:layout:sizeForItemAtIndexPath: của delegate
-// (FBNewsFeedCollectionViewFlowLayout là UICollectionViewFlowLayout). Danh sách ô thu được xoá khi reloadData.
+// Ô bị ẩn được thu về cao 1pt qua collectionView:layout:sizeForItemAtIndexPath: của data source
+// (FBComponentCollectionViewDataSource, nằm sau FBNavigationScrollViewDelegateProxy).
+//
+// Hai điều cần tránh (đã gây "loạn" feed ở bản trước):
+//   - ComponentKit tái sử dụng view: view quảng cáo cũ bị ẩn (hidden) nhưng vẫn nằm trong ô bài thường.
+//     -> chỉ tính view đang thật sự hiển thị (nó và mọi cha tới ô đều không hidden, alpha > 0).
+//   - indexPath dịch chuyển khi feed chèn/xoá bài. -> nhớ quảng cáo theo object model của data source
+//     (modelForItemAtIndexPath: ...) nếu có; nếu không có, nhớ theo indexPath nhưng xoá danh sách mỗi khi
+//     feed cập nhật. Trạng thái ẩn của ô đi theo item (applyLayoutAttributes:), không dính theo ô tái sử dụng.
 
 #import "FXFeatures.h"
 #import "FXCompat.h"
@@ -19,7 +26,9 @@
 
 static const void *kFXAdHiddenKey = &kFXAdHiddenKey;
 static const void *kFXAdScanKey = &kFXAdScanKey;
-static NSMapTable<UICollectionView *, NSMutableSet<NSIndexPath *> *> *gCollapsed;
+static NSMapTable<UICollectionView *, NSMutableSet<NSIndexPath *> *> *gCollapsed; // chế độ dự phòng theo indexPath
+static NSHashTable *gAdModels;                                                       // chế độ theo model
+static NSMutableDictionary<NSString *, NSString *> *gModelSelByClass;                 // lớp data source -> selector ("" = không có)
 static NSMutableSet<NSString *> *gSizeHookedClasses;
 static NSUInteger gDiagLogs;
 
@@ -95,9 +104,54 @@ static id FXRealSizeDelegate(id delegate, SEL sel) {
     return nil;
 }
 
+/// Object model của item tại indexPath, lấy từ data source (bền khi indexPath dịch chuyển).
+static id FXModelAt(id ds, NSIndexPath *ip) {
+    if (!ds || !ip) return nil;
+    if (!gModelSelByClass) gModelSelByClass = [NSMutableDictionary dictionary];
+    NSString *cls = NSStringFromClass(object_getClass(ds));
+    NSString *selName = gModelSelByClass[cls];
+    if (!selName) {
+        selName = @"";
+        for (NSString *cand in @[ @"modelForItemAtIndexPath:", @"modelAtIndexPath:", @"itemModelAtIndexPath:",
+                                  @"itemAtIndexPath:", @"objectAtIndexPath:" ]) {
+            if ([ds respondsToSelector:NSSelectorFromString(cand)]) { selName = cand; break; }
+        }
+        gModelSelByClass[cls] = selName;
+        FXLog(@"ads: model accessor on %@: %@", cls, selName.length ? selName : @"(none — dùng indexPath)");
+    }
+    if (!selName.length) return nil;
+    id m = nil;
+    @try { m = ((id (*)(id, SEL, id))objc_msgSend)(ds, NSSelectorFromString(selName), ip); }
+    @catch (__unused NSException *e) { m = nil; }
+    if (!m || m == (id)[NSNull null] || [m isKindOfClass:[NSString class]] || [m isKindOfClass:[NSNumber class]]) return nil;
+    return m;
+}
+
+static NSMapTable *gDataSourceCache; // collection view -> data source thật (weak -> weak)
+
+static id FXSizeDataSource(UICollectionView *cv) {
+    if (!cv) return nil;
+    if (!gDataSourceCache) gDataSourceCache = [NSMapTable weakToWeakObjectsMapTable];
+    id ds = [gDataSourceCache objectForKey:cv];
+    if (!ds) {
+        ds = FXRealSizeDelegate(cv.delegate, @selector(collectionView:layout:sizeForItemAtIndexPath:));
+        if (ds) [gDataSourceCache setObject:ds forKey:cv];
+    }
+    return ds;
+}
+
+/// Item có phải quảng cáo đã nhận diện không. ds có thể nil (tự tìm).
+static BOOL FXItemIsAd(UICollectionView *cv, id ds, NSIndexPath *ip) {
+    if (!cv || !ip) return NO;
+    if (!ds) ds = FXSizeDataSource(cv);
+    id m = FXModelAt(ds, ip);
+    if (m) return gAdModels && [gAdModels containsObject:m];
+    return [FXCollapsedSet(cv, NO) containsObject:ip];
+}
+
 static void FXHookSizeForItem(UICollectionView *cv) {
     SEL sel = @selector(collectionView:layout:sizeForItemAtIndexPath:);
-    id delegate = FXRealSizeDelegate(cv.delegate, sel);
+    id delegate = FXSizeDataSource(cv);
     if (!delegate) {
         static BOOL logged;
         if (!logged) {
@@ -111,15 +165,10 @@ static void FXHookSizeForItem(UICollectionView *cv) {
     if (!gSizeHookedClasses) gSizeHookedClasses = [NSMutableSet set];
     if ([gSizeHookedClasses containsObject:name]) return;
     [gSizeHookedClasses addObject:name];
-    if (![delegate respondsToSelector:sel]) {
-        FXLog(@"ads: delegate %@ has no sizeForItemAtIndexPath (layout %@) — chỉ ẩn, không thu ô",
-              name, NSStringFromClass([cv.collectionViewLayout class]));
-        return;
-    }
     __block IMP orig = NULL;
     orig = FXSwizzle(cls, sel, imp_implementationWithBlock(^CGSize(id self, UICollectionView *c, UICollectionViewLayout *layout, NSIndexPath *ip) {
         CGSize size = ((CGSize (*)(id, SEL, id, id, id))orig)(self, sel, c, layout, ip);
-        if (FXPrefBool(FXKeyNoAds) && [FXCollapsedSet(c, NO) containsObject:ip]) size.height = 1;
+        if (FXPrefBool(FXKeyNoAds) && FXItemIsAd(c, self, ip)) size.height = 1;
         return size;
     }));
     FXLog(@"ads: size hook on %@ %@", name, orig ? @"OK" : @"failed");
@@ -138,6 +187,16 @@ static UICollectionViewCell *FXEnclosingCell(UIView *v, UICollectionView **cvOut
     return cell;
 }
 
+/// View đang thật sự hiển thị trong ô: nó và mọi cha tới ô đều không bị ẩn (ComponentKit giữ view tái sử
+/// dụng ở trạng thái hidden thay vì gỡ ra).
+static BOOL FXVisibleInCell(UIView *v, UIView *cell) {
+    if (v.bounds.size.width < 1 || v.bounds.size.height < 1) return NO;
+    for (UIView *p = v; p && p != cell; p = p.superview) {
+        if (p.hidden || p.alpha < 0.01) return NO;
+    }
+    return YES;
+}
+
 static BOOL FXViewSaysSponsored(UIView *v) {
     BOOL yes = NO;
     if (FXSafeBool(v, @"alv2_isSponsored", &yes) && yes) return YES;
@@ -145,26 +204,42 @@ static BOOL FXViewSaysSponsored(UIView *v) {
     return NO;
 }
 
-static void FXSetCellSponsored(UICollectionViewCell *cell, UICollectionView *cv, BOOL sponsored, NSString *why) {
-    if (!cell) return;
-    BOOL hide = sponsored && FXPrefBool(FXKeyNoAds);
-    NSIndexPath *ip = cv ? [cv indexPathForCell:cell] : nil;
-    if (hide) {
-        cell.hidden = YES;
-        objc_setAssociatedObject(cell, kFXAdHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        if (cv && ip && ![FXCollapsedSet(cv, NO) containsObject:ip]) {
-            FXHookSizeForItem(cv);
-            [FXCollapsedSet(cv, YES) addObject:ip];
-            FXLog(@"ads: hid sponsored item %@ (%@) in %@", ip, why, NSStringFromClass([cv class]));
-            dispatch_async(dispatch_get_main_queue(), ^{ [cv.collectionViewLayout invalidateLayout]; });
+static void FXMarkCellAd(UICollectionViewCell *cell, UICollectionView *cv, NSString *why) {
+    if (!cell || !cv || !FXPrefBool(FXKeyNoAds)) return;
+    NSIndexPath *ip = [cv indexPathForCell:cell];
+    if (!ip) return;
+    FXHookSizeForItem(cv);
+    id ds = FXSizeDataSource(cv);
+    id m = FXModelAt(ds, ip);
+    BOOL added = NO;
+    if (m) {
+        if (!gAdModels) gAdModels = [NSHashTable weakObjectsHashTable];
+        if (![gAdModels containsObject:m]) { [gAdModels addObject:m]; added = YES; }
+    } else if (![FXCollapsedSet(cv, NO) containsObject:ip]) {
+        [FXCollapsedSet(cv, YES) addObject:ip];
+        added = YES;
+    }
+    cell.hidden = YES;
+    objc_setAssociatedObject(cell, kFXAdHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (added) {
+        FXLog(@"ads: hid sponsored item %@ (%@)%@", ip, why, m ? [@" model " stringByAppendingString:NSStringFromClass([m class])] : @"");
+        dispatch_async(dispatch_get_main_queue(), ^{ [cv.collectionViewLayout invalidateLayout]; });
+    }
+}
+
+/// Chế độ dự phòng (theo indexPath): ô quét thấy không phải quảng cáo thì bỏ khỏi danh sách thu.
+static void FXUnmarkCellIfStale(UICollectionViewCell *cell, UICollectionView *cv) {
+    NSIndexPath *ip = [cv indexPathForCell:cell];
+    if (!ip) return;
+    id ds = FXSizeDataSource(cv);
+    if (FXModelAt(ds, ip)) return; // chế độ model: không gỡ (quét có thể chưa thấy nội dung)
+    if ([FXCollapsedSet(cv, NO) containsObject:ip]) {
+        [FXCollapsedSet(cv, NO) removeObject:ip];
+        if (objc_getAssociatedObject(cell, kFXAdHiddenKey)) {
+            cell.hidden = NO;
+            objc_setAssociatedObject(cell, kFXAdHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-    } else if (objc_getAssociatedObject(cell, kFXAdHiddenKey)) {
-        cell.hidden = NO;
-        objc_setAssociatedObject(cell, kFXAdHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        if (cv && ip && [FXCollapsedSet(cv, NO) containsObject:ip]) {
-            [FXCollapsedSet(cv, NO) removeObject:ip];
-            dispatch_async(dispatch_get_main_queue(), ^{ [cv.collectionViewLayout invalidateLayout]; });
-        }
+        dispatch_async(dispatch_get_main_queue(), ^{ [cv.collectionViewLayout invalidateLayout]; });
     }
 }
 
@@ -185,19 +260,25 @@ static void FXLogAncestorChain(UIView *view) {
 }
 
 static void FXMarkAdView(UIView *view, NSString *why) {
-    FXLogAncestorChain(view);
     UICollectionView *cv = nil;
     UICollectionViewCell *cell = FXEnclosingCell(view, &cv);
-    if (cell) { FXSetCellSponsored(cell, cv, YES, why); return; }
+    if (cell && !FXVisibleInCell(view, cell)) return; // view tái sử dụng đang bị ẩn trong bài thường
+    FXLogAncestorChain(view);
+    if (cell) { FXMarkCellAd(cell, cv, why); return; }
     static BOOL logged;
     if (!logged) { logged = YES; FXLog(@"ads: %@ not inside a UICollectionViewCell", why); }
 }
 
 static void FXCheckImpressionView(UIView *view) {
     if (!view.window || !FXPrefBool(FXKeyNoAds)) return;
-    if (FXClassNameIsAdOnly(NSStringFromClass([view class]))) { FXMarkAdView(view, NSStringFromClass([view class])); return; }
-    if (!FXViewSaysSponsored(view)) return;
-    FXMarkAdView(view, NSStringFromClass([view class]));
+    // Đợi ComponentKit mount xong (đặt hidden cho view tái sử dụng) rồi mới kiểm tra.
+    __weak UIView *weakView = view;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *v = weakView;
+        if (!v.window) return;
+        if (FXClassNameIsAdOnly(NSStringFromClass([v class])) || FXViewSaysSponsored(v))
+            FXMarkAdView(v, NSStringFromClass([v class]));
+    });
 }
 
 static void FXHookImpressionSelector(Class cls, NSString *name, SEL sel) {
@@ -252,6 +333,7 @@ static BOOL FXScanCellForAd(UICollectionViewCell *cell, NSString **why) {
     while (queue.count && budget-- && !found) {
         UIView *v = queue.firstObject;
         [queue removeObjectAtIndex:0];
+        if (v != cell && (v.hidden || v.alpha < 0.01)) continue; // view tái sử dụng bị ẩn: bỏ cả nhánh
         if (v != cell) {
             NSString *vn = NSStringFromClass([v class]);
             if (FXClassNameIsAdOnly(vn)) { found = YES; if (why) *why = vn; break; }
@@ -300,7 +382,8 @@ static void FXScanFeed(UICollectionView *cv) {
         objc_setAssociatedObject(cell, kFXAdScanKey, @[ip ?: [NSNull null], @(now)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         NSString *why = nil;
         BOOL ad = FXScanCellForAd(cell, &why);
-        FXSetCellSponsored(cell, cv, ad, why ?: @"scan");
+        if (ad) FXMarkCellAd(cell, cv, why ?: @"scan");
+        else FXUnmarkCellIfStale(cell, cv);
     }
     gDiagLogs++;
     if (gDiagLogs <= 3 || gDiagLogs % 200 == 0) {
@@ -338,16 +421,43 @@ void FXInstallFeedAds(void) {
         FXTryFeedScanHook();
     });
 
-    // Bảng tin nạp lại: vị trí các ô thay đổi, bỏ danh sách ô đã thu (sẽ được nhận diện lại khi hiển thị).
-    // Không xoá khi performBatchUpdates (tải thêm bài ở cuối) để quảng cáo phía trên không bung ra lại.
+    // Chế độ dự phòng theo indexPath: feed nạp lại / chèn / xoá bài thì indexPath cũ không còn đúng,
+    // bỏ danh sách (quảng cáo được nhận diện lại khi hiện ra). Chế độ model không bị ảnh hưởng.
     oReload = FXSwizzle([UICollectionView class], @selector(reloadData), imp_implementationWithBlock(^(UICollectionView *self) {
         [FXCollapsedSet(self, NO) removeAllObjects];
         ((void (*)(id, SEL))oReload)(self, @selector(reloadData));
     }));
-    // UICollectionView đặt lại cell.hidden theo layout attributes: giữ ẩn với ô quảng cáo.
+    static IMP oBatch;
+    oBatch = FXSwizzle([UICollectionView class], @selector(performBatchUpdates:completion:),
+                       imp_implementationWithBlock(^(UICollectionView *self, id updates, id completion) {
+        [FXCollapsedSet(self, NO) removeAllObjects];
+        ((void (*)(id, SEL, id, id))oBatch)(self, @selector(performBatchUpdates:completion:), updates, completion);
+    }));
+    for (NSString *selName in @[ @"insertItemsAtIndexPaths:", @"deleteItemsAtIndexPaths:", @"insertSections:",
+                                 @"deleteSections:", @"reloadSections:" ]) {
+        SEL sel = NSSelectorFromString(selName);
+        __block IMP o = NULL;
+        o = FXSwizzle([UICollectionView class], sel, imp_implementationWithBlock(^(UICollectionView *self, id arg) {
+            [FXCollapsedSet(self, NO) removeAllObjects];
+            ((void (*)(id, SEL, id))o)(self, sel, arg);
+        }));
+    }
+    // Trạng thái ẩn đi theo item chứ không theo ô (ô được tái sử dụng cho bài khác).
     oApplyAttrs = FXSwizzle([UICollectionViewCell class], @selector(applyLayoutAttributes:),
                             imp_implementationWithBlock(^(UICollectionViewCell *self, UICollectionViewLayoutAttributes *attrs) {
         ((void (*)(id, SEL, id))oApplyAttrs)(self, @selector(applyLayoutAttributes:), attrs);
-        if (objc_getAssociatedObject(self, kFXAdHiddenKey) && FXPrefBool(FXKeyNoAds)) self.hidden = YES;
+        UICollectionView *cv = [self.superview isKindOfClass:[UICollectionView class]] ? (UICollectionView *)self.superview : nil;
+        static Class feedClass;
+        if (!feedClass) feedClass = NSClassFromString(@"FBNewsFeedCollectionView");
+        if (!cv || !feedClass || ![cv isKindOfClass:feedClass] ||
+            attrs.representedElementCategory != UICollectionElementCategoryCell) return;
+        BOOL ad = FXPrefBool(FXKeyNoAds) && (gAdModels.count || FXCollapsedSet(cv, NO).count) && FXItemIsAd(cv, nil, attrs.indexPath);
+        if (ad) {
+            self.hidden = YES;
+            objc_setAssociatedObject(self, kFXAdHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else if (objc_getAssociatedObject(self, kFXAdHiddenKey)) {
+            self.hidden = attrs.hidden;
+            objc_setAssociatedObject(self, kFXAdHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
     }));
 }
