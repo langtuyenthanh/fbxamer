@@ -99,6 +99,12 @@ jobs:
             echo
             echo "## Like button"
             grep -rnE "(LikeButton|likeButtonTapped|didTapLike|toggleLike)" dump | head -n 300
+            echo
+            echo "## Feed data source / sponsored units"
+            grep -rnE "(alv2_isSponsored|sizeForItemAtIndexPath|FBNewsFeedCollectionView|FeedUnit[A-Za-z]*Sponsor|isSponsoredUnit|sponsoredFeedUnit|FBFeedAd[A-Za-z]*(Injector|Inserter|Pool|Manager)|FBNewsFeed[A-Za-z]*DataSource)" dump | head -n 800
+            echo
+            echo "## Video playback controllers"
+            grep -rnE "@interface [A-Za-z0-9_]*(VideoPlaybackController|PlaybackItem|ShortsViewerVideoPlayer)[A-Za-z0-9_]* :|DashPlaylist|DashPlaybackURL" dump | head -n 400
           } > candidates.txt
           wc -l candidates.txt
           tar czf headers.tar.gz dump

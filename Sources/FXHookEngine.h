@@ -12,6 +12,8 @@ typedef NS_ENUM(NSInteger, FXHookKind) {
     FXKindFilterFeed,     // gộp 4 bộ lọc trên, mỗi bộ theo pref riêng
     FXKindConfirmLike,    // hỏi xác nhận trước khi gọi gốc
     FXKindBlockAuto,      // bỏ qua lời gọi nếu không do người dùng chạm (không có touch trong ~1 giây)
+    FXKindSeenLocal,      // hàm "đánh dấu đã xem" tầng trên (cập nhật trên máy rồi mới gửi): cho chạy khi
+                          // bật storyLocalSeen VÀ hàm gửi tầng dưới đã bị chặn; ngược lại xử lý như seen
 };
 
 typedef struct {
@@ -33,6 +35,10 @@ FOUNDATION_EXPORT NSUInteger FXSeenPendingCount(void);
 /// Phát lại tất cả lời gọi bị giữ (gửi "đã xem" thật). Trả về số lời gọi đã phát lại.
 FOUNDATION_EXPORT NSUInteger FXSeenReplayAll(void);
 FOUNDATION_EXPORT void FXSeenClearPending(void);
+/// Giữ lại một lời gọi seen tự hook (ngoài bảng) để nút 👁 phát lại.
+FOUNDATION_EXPORT void FXSeenEnqueueReplay(dispatch_block_t replay);
+/// Đặt YES khi hàm gửi seen tầng dưới (_markThreadsAsSeen…) đã được chặn thành công.
+FOUNDATION_EXPORT void FXSeenSetLowLevelBlocked(BOOL blocked);
 /// Khi bật: hook seen và NetGuard cho đi qua (dùng cho "Đánh dấu đã xem" trong phiên xem hiện tại).
 FOUNDATION_EXPORT void FXSeenSetAllowThrough(BOOL allow);
 FOUNDATION_EXPORT BOOL FXSeenAllowThrough(void);

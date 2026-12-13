@@ -12,6 +12,7 @@ static NSUserDefaults *FXDefaults(void) {
         [d registerDefaults:@{
             FXKeyAnonStory: @YES,
             FXKeyMarkSeenButton: @YES,
+            FXKeyStoryLocalSeen: @YES,
             FXKeyDisableAutoNext: @YES,
             FXKeyNetGuard: @YES,
             FXKeyNetLogger: @NO,

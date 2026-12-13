@@ -113,6 +113,7 @@ static IMP oViewDidAppear, oViewWillDisappear;
 void FXInstallViewerOverlay(void) {
     oViewDidAppear = FXSwizzle([UIViewController class], @selector(viewDidAppear:), imp_implementationWithBlock(^(UIViewController *self, BOOL animated) {
         ((void (*)(id, SEL, BOOL))oViewDidAppear)(self, @selector(viewDidAppear:), animated);
+        FXStoryRingNoteViewController(self);
         FXViewerType type = FXViewerTypeFor(self);
         if (type == FXViewerNone || FXHasViewerAncestor(self)) return;
         if (type == FXViewerStory) {
@@ -124,11 +125,17 @@ void FXInstallViewerOverlay(void) {
         FXAttachOverlay(self, type);
     }));
     oViewWillDisappear = FXSwizzle([UIViewController class], @selector(viewWillDisappear:), imp_implementationWithBlock(^(UIViewController *self, BOOL animated) {
-        if (FXViewerTypeFor(self) == FXViewerStory && !FXHasViewerAncestor(self) && (self.isBeingDismissed || self.isMovingFromParentViewController)) {
-            // Cho phép các lời gọi seen phát ra ngay khi đóng (nếu người dùng đã bấm 👁) rồi khoá lại.
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                FXSeenSetAllowThrough(NO);
+        if (FXViewerTypeFor(self) == FXViewerStory && !FXHasViewerAncestor(self)) {
+            // Đánh dấu viền đã xem trên máy cho các story bị chặn gửi (mỗi lần trình xem khuất đi).
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                FXStoryRingFlush();
             });
+            if (self.isBeingDismissed || self.isMovingFromParentViewController) {
+                // Cho phép các lời gọi seen phát ra ngay khi đóng (nếu người dùng đã bấm 👁) rồi khoá lại.
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    FXSeenSetAllowThrough(NO);
+                });
+            }
         }
         ((void (*)(id, SEL, BOOL))oViewWillDisappear)(self, @selector(viewWillDisappear:), animated);
     }));

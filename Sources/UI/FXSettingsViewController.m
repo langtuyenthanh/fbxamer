@@ -128,6 +128,7 @@ static NSString *FXScanClasses(void) {
     _sections = @[
         [FXSection header:FXL(@"Section.Stories") footer:FXL(@"Stories.Footer") rows:@[
             [FXRow toggle:FXKeyAnonStory],
+            [FXRow toggle:FXKeyStoryLocalSeen],
             [FXRow toggle:FXKeyMarkSeenButton],
             [FXRow toggle:FXKeyDisableAutoNext],
         ]],

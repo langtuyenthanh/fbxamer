@@ -13,6 +13,7 @@
 #import "FXFeatures.h"
 #import "FXHookEngine.h"
 #import "FXPrefs.h"
+#import "FXCompat.h"
 
 // Xác nhận bằng class-dump Facebook 589.0.0 (dump.yml).
 //
@@ -21,9 +22,13 @@
 //   FBSnacksViewerViewController / FBSnacksBucketViewController
 //     -> FBSnacksBucketsSeenStateManager  (_markThreadIDsAsSeenEarly / _sendSeenThreadIDs… / _sendThreadIDsAsSeen…)
 //       -> FBSnacksUnifiedSeenStateMutator (markUnifiedThreads… / _attemptSendSeenState…)
-//         -> _markThreadsAsSeen:fromBucket:…:completion:  (8 tham số, không hook được; đã chặn ở các tầng trên)
+//         -> _markThreadsAsSeen:fromBucket:…:completion:  (8 tham số: hook riêng ở FXInstallLowLevelSeenHook)
 //           -> GraphQL FBStoriesUnifiedThreadSeenStateMutation
 // Chỉ chặn tầng gửi lên server; trạng thái đã xem cục bộ (FBSnacksSurfaceAwareSeenStateWriter) giữ nguyên.
+//
+// Log trên máy cho thấy story người lạ cũng đi qua FBSnacksBucketsSeenStateManager, không qua
+// FBSnacksUnifiedSeenStateMutator, nên các hàm unified vẫn bị chặn hẳn (không mở "seen-local") để giữ ẩn danh.
+// Viền xanh của story người lạ được xử lý cục bộ ở FXStoryRing.m.
 // Không chặn markThreadsViewReceiptsAndLightweightReactionsAsSeen (đánh dấu đã đọc danh sách người xem story CỦA BẠN).
 static const FXHookSpec kFacebookHooks[] = {
     // ---- Story: chặn gửi "đã xem" -------------------------------------------------
@@ -57,7 +62,57 @@ static const FXHookSpec kFacebookHooks[] = {
     // quảng cáo bảng tin/Reels, PYMK, bài gợi ý, khay story. (Hỏi trước khi thích: FXLikeConfirm.m.)
 };
 
+#pragma mark - Tầng gửi seen (8 tham số)
+
+typedef void (*FXMarkThreadsIMP)(id, SEL, id, id, id, BOOL, id, id, id, id);
+static FXMarkThreadsIMP oMarkThreads;
+static FXHookRecord *gMarkThreadsRecord;
+
+static void FXTryLowLevelSeenHook(void) {
+    if (oMarkThreads) return;
+    Class cls = NSClassFromString(@"FBSnacksUnifiedSeenStateMutator");
+    SEL sel = NSSelectorFromString(@"_markThreadsAsSeen:fromBucket:withTrackingString:isAnonymousView:bucketToStoryCardIdFilters:aggregatedBucketIds:idempotenceToken:completion:");
+    if (!cls) { gMarkThreadsRecord.state = FXHookStateMissingClass; return; }
+    Method m = class_getInstanceMethod(cls, sel);
+    if (!m) { gMarkThreadsRecord.state = FXHookStateMissingMethod; return; }
+    // Kiểm tra đúng chữ ký: void, 8 tham số, tham số thứ 4 là BOOL, còn lại là object.
+    NSMethodSignature *sig = [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(m)];
+    BOOL ok = sig.numberOfArguments == 10 && sig.methodReturnType[0] == 'v';
+    for (NSUInteger i = 2; ok && i < 10; i++) {
+        char t = [sig getArgumentTypeAtIndex:i][0];
+        ok = (i == 5) ? (t == 'B' || t == 'c') : (t == '@');
+    }
+    if (!ok) {
+        gMarkThreadsRecord.state = FXHookStateUnsupported;
+        FXLog(@"_markThreadsAsSeen signature mismatch: %s", method_getTypeEncoding(m));
+        return;
+    }
+    oMarkThreads = (FXMarkThreadsIMP)FXSwizzle(cls, sel, imp_implementationWithBlock(
+        ^(id self, id threads, id bucket, id tracking, BOOL anon, id filters, id aggIds, id token, id completion) {
+            if (!FXSeenShouldBlock()) {
+                oMarkThreads(self, sel, threads, bucket, tracking, anon, filters, aggIds, token, completion);
+                return;
+            }
+            FXLog(@"blocked seen: FBSnacksUnifiedSeenStateMutator _markThreadsAsSeen (%@)", [threads class]);
+            id c = [completion copy];
+            FXSeenEnqueueReplay(^{
+                oMarkThreads(self, sel, threads, bucket, tracking, anon, filters, aggIds, token, c);
+            });
+        }));
+    gMarkThreadsRecord.state = oMarkThreads ? FXHookStateInstalled : FXHookStateMissingMethod;
+    FXLog(@"low-level seen hook: %@", oMarkThreads ? @"installed" : @"failed");
+}
+
+static void FXInstallLowLevelSeenHook(void) {
+    gMarkThreadsRecord = FXRecordHook(FXKeyAnonStory, @"FBSnacksUnifiedSeenStateMutator",
+                                      @"_markThreadsAsSeen:fromBucket:…:completion:", @"seen", FXHookStatePending, nil);
+    FXTryLowLevelSeenHook();
+    FXOnImagesAdded(^{ FXTryLowLevelSeenHook(); });
+}
+
 void FXInstallTableHooks(void) {
+    // Tầng gửi phải được gắn trước để các hàm "seen-local" biết có được chạy hay không.
+    FXInstallLowLevelSeenHook();
     FXHookEngineRegister(kFacebookHooks, sizeof(kFacebookHooks) / sizeof(kFacebookHooks[0]));
     NSString *json = FXPrefString(FXKeyCustomHooks);
     if (json.length) FXHookEngineRegisterJSON(json, NULL);
