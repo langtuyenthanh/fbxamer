@@ -16,7 +16,9 @@
 #import "FXHookEngine.h"
 #import "FXPrefs.h"
 
-static NSHashTable *gWriters;                                  // writer/tracker đã thấy (weak)
+// Writer/tracker mới nhất của mỗi lớp, giữ strong: writer của trình xem story bị giải phóng khi đóng trình
+// xem, trước lúc flush (log: "0 writers"), nên phải giữ lại để đánh dấu sau khi đóng.
+static NSMutableDictionary<NSString *, id> *gWriters;
 static NSMutableSet<NSString *> *gWrittenBuckets;              // bucket Facebook đã tự ghi trong lần xem này
 static NSMutableDictionary<NSString *, NSDictionary *> *gPending; // bucketID -> {bucket, threadID}
 static SEL gSetHasSeenSel;
@@ -31,10 +33,11 @@ static NSObject *FXRingLock(void) {
 static void FXAddWriter(id w) {
     if (!w || ![w respondsToSelector:gSetHasSeenSel]) return;
     @synchronized (FXRingLock()) {
-        if (!gWriters) gWriters = [NSHashTable weakObjectsHashTable];
-        if (![gWriters containsObject:w]) {
-            [gWriters addObject:w];
-            FXLog(@"ring: writer %@", NSStringFromClass([w class]));
+        if (!gWriters) gWriters = [NSMutableDictionary dictionary];
+        NSString *cls = NSStringFromClass([w class]);
+        if (gWriters[cls] != w) {
+            gWriters[cls] = w;
+            FXLog(@"ring: writer %@", cls);
         }
     }
 }
@@ -59,16 +62,23 @@ static id FXLastOf(id collection) {
 /// ID chuỗi của một thread (story card), ví dụ "UzpfSVNDOj…".
 static NSString *FXThreadIDOf(id thread) {
     if ([thread isKindOfClass:[NSString class]]) return thread;
-    for (NSString *k in @[@"threadID", @"threadId", @"storyThreadID", @"id", @"identifier", @"storyID", @"cardID", @"strongID"]) {
+    // FBSnacksThread (589) không có thuộc tính ID trực tiếp: ID GraphQL của story ("UzpfSVND...") nằm ở
+    // threadFragment.id; diffIdentifier (IGListDiffable) / cacheId là dự phòng. Ưu tiên giá trị đúng dạng ID story.
+    NSString *fallback = nil;
+    for (NSString *k in @[@"threadFragment.id", @"threadFragment.strongId", @"threadFragment.strong_id__",
+                          @"diffIdentifier", @"threadID", @"threadId", @"storyThreadID", @"id", @"identifier",
+                          @"storyID", @"cardID", @"strongID", @"cacheId", @"threadFragment.cacheId"]) {
         id v = FXSafeObject(thread, k);
-        if ([v isKindOfClass:[NSString class]] && [v length]) return v;
+        if (![v isKindOfClass:[NSString class]] || ![v length]) continue;
+        if ([v hasPrefix:@"Uzpf"]) return v;
+        if (!fallback) fallback = v;
     }
-    return nil;
+    return fallback;
 }
 
 /// Thread cuối cùng của bucket (để đánh dấu cả bucket đã xem). Thử các tên thuộc tính thường gặp.
 static NSString *FXLastThreadIDOfBucket(id bucket) {
-    for (NSString *k in @[@"threads", @"threadIDs", @"threadIds", @"storyThreads", @"cards", @"storyCards",
+    for (NSString *k in @[@"threads", @"seedThreads", @"threadIDs", @"threadIds", @"storyThreads", @"cards", @"storyCards",
                           @"orderedThreads", @"unseenThreads", @"allThreads"]) {
         id coll = FXSafeObject(bucket, k);
         id last = FXLastOf(coll);
@@ -195,7 +205,7 @@ void FXStoryRingFlush(void) {
     @synchronized (FXRingLock()) {
         pending = [gPending copy];
         written = [gWrittenBuckets copy];
-        writers = gWriters.allObjects;
+        writers = gWriters.allValues;
         [gPending removeAllObjects];
         [gWrittenBuckets removeAllObjects];
     }
