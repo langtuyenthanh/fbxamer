@@ -4,7 +4,8 @@
 // bảng tin có một view theo dõi lượt hiển thị trả lời -alv2_isSponsored / -isAd (protocol
 // ALv2Impressionable): FBStoryImpressionableView, FBMerlinALv2ImpressionableBackingView,
 // FBUnifiedImpressionComponentBackingView. Hai cách nhận diện:
-//   A. Hook layoutSubviews/didMoveToWindow của các view đó: YES -> ẩn ô chứa nó.
+//   A. Hook layoutSubviews/didMoveToWindow của các view đó: YES -> ẩn ô chứa nó. Cũng hook các view
+//      chỉ có trong quảng cáo (FBFeedAdsProfileGlimpseTriggerView, FBFeedAdHeatmapPassthroughView).
 //   B. Quét các ô đang hiển thị của FBNewsFeedCollectionView (khi nó layout, có giới hạn tần suất):
 //      tìm trong ô bất kỳ view nào trả lời alv2_isSponsored/isAd = YES -> ẩn; không có -> hiện lại.
 // Ô bị ẩn được thu về cao 1pt qua collectionView:layout:sizeForItemAtIndexPath: của delegate
@@ -21,6 +22,27 @@ static const void *kFXAdScanKey = &kFXAdScanKey;
 static NSMapTable<UICollectionView *, NSMutableSet<NSIndexPath *> *> *gCollapsed;
 static NSMutableSet<NSString *> *gSizeHookedClasses;
 static NSUInteger gDiagLogs;
+
+/// View chỉ có trong bài quảng cáo (thấy trong log chạm trên 589): header của nhà quảng cáo và vùng
+/// đính kèm của quảng cáo. Khớp tên lớp "FBFeedAd<Hoa>..." / "FBFeedAds<Hoa>..." (không khớp "FBFeedAdd...").
+static NSArray<NSString *> *FXAdOnlyClasses(void) {
+    return @[ @"FBFeedAdsProfileGlimpseTriggerView", @"FBFeedAdHeatmapPassthroughView" ];
+}
+
+static BOOL FXClassNameIsAdOnly(NSString *n) {
+    if (![n hasPrefix:@"FBFeedAd"] || n.length < 10) return NO;
+    unichar c = [n characterAtIndex:8];
+    if (c == 's') c = [n characterAtIndex:9];
+    return c >= 'A' && c <= 'Z';
+}
+
+static BOOL FXHeaderSaysAdvertiser(UIView *v) {
+    if (![v.accessibilityIdentifier isEqualToString:@"cell-header-title"]) return NO;
+    NSString *l = v.accessibilityLabel;
+    if (![l isKindOfClass:[NSString class]]) return NO;
+    return [l rangeOfString:@"nhà quảng cáo" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+           [l rangeOfString:@"advertiser" options:NSCaseInsensitiveSearch].location != NSNotFound;
+}
 
 static NSArray<NSString *> *FXImpressionClasses(void) {
     return @[ @"FBStoryImpressionableView", @"FBMerlinALv2ImpressionableBackingView", @"FBUnifiedImpressionComponentBackingView" ];
@@ -150,11 +172,32 @@ static void FXSetCellSponsored(UICollectionViewCell *cell, UICollectionView *cv,
 
 static NSMutableDictionary<NSString *, NSValue *> *gImpressionOrig; // "cls|sel" -> IMP
 
-static void FXCheckImpressionView(UIView *view) {
-    if (!view.window || !FXPrefBool(FXKeyNoAds) || !FXViewSaysSponsored(view)) return;
+static NSMutableSet<NSString *> *gChainLogged;
+
+static void FXLogAncestorChain(UIView *view) {
+    if (!gChainLogged) gChainLogged = [NSMutableSet set];
+    NSString *name = NSStringFromClass([view class]);
+    if ([gChainLogged containsObject:name] || gChainLogged.count > 6) return;
+    [gChainLogged addObject:name];
+    NSMutableArray *chain = [NSMutableArray array];
+    for (UIView *p = view.superview; p && chain.count < 40; p = p.superview) [chain addObject:NSStringFromClass([p class])];
+    FXLog(@"ads: chain of %@: %@", name, [chain componentsJoinedByString:@" < "]);
+}
+
+static void FXMarkAdView(UIView *view, NSString *why) {
+    FXLogAncestorChain(view);
     UICollectionView *cv = nil;
     UICollectionViewCell *cell = FXEnclosingCell(view, &cv);
-    FXSetCellSponsored(cell, cv, YES, NSStringFromClass([view class]));
+    if (cell) { FXSetCellSponsored(cell, cv, YES, why); return; }
+    static BOOL logged;
+    if (!logged) { logged = YES; FXLog(@"ads: %@ not inside a UICollectionViewCell", why); }
+}
+
+static void FXCheckImpressionView(UIView *view) {
+    if (!view.window || !FXPrefBool(FXKeyNoAds)) return;
+    if (FXClassNameIsAdOnly(NSStringFromClass([view class]))) { FXMarkAdView(view, NSStringFromClass([view class])); return; }
+    if (!FXViewSaysSponsored(view)) return;
+    FXMarkAdView(view, NSStringFromClass([view class]));
 }
 
 static void FXHookImpressionSelector(Class cls, NSString *name, SEL sel) {
@@ -170,7 +213,7 @@ static void FXHookImpressionSelector(Class cls, NSString *name, SEL sel) {
 
 static void FXTryImpressionHooks(void) {
     if (!gImpressionOrig) gImpressionOrig = [NSMutableDictionary dictionary];
-    for (NSString *name in FXImpressionClasses()) {
+    for (NSString *name in [FXImpressionClasses() arrayByAddingObjectsFromArray:FXAdOnlyClasses()]) {
         if (gImpressionOrig[[name stringByAppendingString:@"|layoutSubviews"]]) continue;
         Class cls = NSClassFromString(name);
         if (!cls || ![cls isSubclassOfClass:[UIView class]]) continue;
@@ -201,7 +244,7 @@ static BOOL FXTextIsSponsored(NSString *s) {
 /// có tên chứa "Sponsored", hoặc nhãn "Được tài trợ"/"Sponsored". Ghi log chẩn đoán cho vài chục ô đầu.
 static BOOL FXScanCellForAd(UICollectionViewCell *cell, NSString **why) {
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:cell];
-    NSUInteger budget = 500;
+    NSUInteger budget = 1500;
     BOOL diag = gDiagCells < 40;
     NSMutableArray *responders = diag ? [NSMutableArray array] : nil;
     NSMutableArray *hints = diag ? [NSMutableArray array] : nil;
@@ -210,6 +253,9 @@ static BOOL FXScanCellForAd(UICollectionViewCell *cell, NSString **why) {
         UIView *v = queue.firstObject;
         [queue removeObjectAtIndex:0];
         if (v != cell) {
+            NSString *vn = NSStringFromClass([v class]);
+            if (FXClassNameIsAdOnly(vn)) { found = YES; if (why) *why = vn; break; }
+            if (FXHeaderSaysAdvertiser(v)) { found = YES; if (why) *why = @"header advertiser label"; break; }
             BOOL yes = NO;
             if (FXSafeBool(v, @"alv2_isSponsored", &yes)) {
                 if (diag && responders.count < 6) [responders addObject:[NSString stringWithFormat:@"%@=%d", NSStringFromClass([v class]), yes]];
@@ -256,8 +302,8 @@ static void FXScanFeed(UICollectionView *cv) {
         BOOL ad = FXScanCellForAd(cell, &why);
         FXSetCellSponsored(cell, cv, ad, why ?: @"scan");
     }
-    if (gDiagLogs < 3) {
-        gDiagLogs++;
+    gDiagLogs++;
+    if (gDiagLogs <= 3 || gDiagLogs % 200 == 0) {
         FXLog(@"ads: scanned %lu visible cells of %@ (layout %@, delegate %@)", (unsigned long)cv.visibleCells.count,
               NSStringFromClass([cv class]), NSStringFromClass([cv.collectionViewLayout class]), NSStringFromClass([cv.delegate class]));
     }
