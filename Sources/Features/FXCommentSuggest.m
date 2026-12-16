@@ -283,8 +283,14 @@ NSArray<NSString *> *FXCommentContextSuggestions(UIView *composer) {
     UIViewController *top = FXTopViewController();
     UIView *root = (top.view && top.view.window == win) ? top.view : win;
     if (!root) return nil;
+    // Bỏ cả khối composer (placeholder, nút gửi…), không chỉ ô chữ. Tên class lấy từ FB 589.
+    UIView *exclude = composer;
+    Class host = NSClassFromString(@"FBCommentComposerComponentHostingView");
+    for (UIView *v = composer.superview; host && v; v = v.superview) {
+        if ([v isKindOfClass:host]) { exclude = v; break; }
+    }
     NSUInteger count = 0;
-    NSString *post = FXCollectVisibleText(root, composer, win, &count);
+    NSString *post = FXCollectVisibleText(root, exclude, win, &count);
     NSString *typed = nil;
     if ([composer isKindOfClass:[UITextView class]]) typed = ((UITextView *)composer).text;
     else if ([composer isKindOfClass:[UITextField class]]) typed = ((UITextField *)composer).text;
