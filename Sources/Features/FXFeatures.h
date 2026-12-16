@@ -40,6 +40,12 @@ FOUNDATION_EXPORT void FXInstallLikeConfirm(void);
 /// Ghi log chuỗi view dưới ngón tay khi bật "Ghi log thao tác chạm".
 FOUNDATION_EXPORT void FXLogTapTarget(UIView *view);
 
+// Gợi ý emoji/sticker khi gõ bình luận (FXStickerSuggest.m).
+FOUNDATION_EXPORT void FXInstallStickerSuggest(void);
+/// Ý định từ cuối đoạn đang gõ: "laugh", "love", "sad", "wow", "angry", "congrats", "thanks", "agree" hoặc nil.
+FOUNDATION_EXPORT NSString *FXStickerIntentForText(NSString *text);
+FOUNDATION_EXPORT NSArray<NSString *> *FXStickerSuggestionsForIntent(NSString *intent);
+
 // Sideload: keychain access group + app group container (giữ đăng nhập sau khi tắt app).
 FOUNDATION_EXPORT void FXInstallSideloadFix(void);
 
