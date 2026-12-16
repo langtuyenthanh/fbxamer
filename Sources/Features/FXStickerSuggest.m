@@ -10,8 +10,14 @@
 // Khi ô vừa mở và chưa gõ gì: hiện bình luận nhanh. Nếu có hàm FXCommentContextSuggestions (gợi ý theo
 // nội dung bài, file khác) thì lấy gợi ý từ đó qua dlsym, không cần liên kết cứng.
 //
-// Chưa chèn được sticker/GIF thật của Facebook: cần biết class của bảng sticker/GIF trong khung bình luận.
-// Log `sticker: controls …` ghi các nút quanh ô bình luận để tìm điểm đó ở lần sau.
+// Facebook 589 (tra từ bản đã giải mã, không đưa header vào repo):
+//   - Ô bình luận là FBGrowingTextView (lớp con UITextView, có -placeholderText), delegate là
+//     FBCommentComposerGrowingTextViewComponentController; chuỗi view cha có FBCommentComposer….
+//   - Nút sticker: FBCommentComposerStickerButtonComponentController (-didMount, -willUnmount,
+//     -didReceiveTap:). Chip "Sticker" cuối thanh gọi -didReceiveTap: để mở bảng sticker thật của Facebook.
+//     Chèn thẳng một sticker cụ thể cần model sticker của Facebook (…StickerDrawerInputViewController
+//     -stickerInputView:didSelectStickerModel:…), chưa làm.
+// Log `sticker: controls …` ghi các nút quanh ô bình luận để kiểm tra trên máy.
 
 #import "FXFeatures.h"
 #import "FXCompat.h"
@@ -165,6 +171,10 @@ static BOOL FXIsCommentBox(UIView *tv) {
         if ([l containsString:@"comment"] || [l containsString:@"reply"]) comment = YES;
     }
 
+    id delegate = [tv respondsToSelector:@selector(delegate)] ? FXSafeObject(tv, @"delegate") : nil;
+    NSString *delegateName = delegate ? NSStringFromClass([delegate class]) : @"";
+    if ([delegateName rangeOfString:@"CommentComposer"].location != NSNotFound) comment = YES;
+
     NSString *vcName = @"";
     UIResponder *r = tv.nextResponder;
     for (int i = 0; r && i < 40; i++, r = r.nextResponder) {
@@ -175,9 +185,9 @@ static BOOL FXIsCommentBox(UIView *tv) {
     if ([vcl containsString:@"search"]) search = YES;
 
     NSMutableArray<NSString *> *labels = [NSMutableArray array];
-    id candidates[4] = {FXSafeObject(tv, @"placeholder"), FXSafeObject(tv, @"attributedPlaceholder"),
-                        tv.accessibilityLabel, tv.accessibilityHint};
-    for (int i = 0; i < 4; i++) {
+    id candidates[5] = {FXSafeObject(tv, @"placeholderText"), FXSafeObject(tv, @"placeholder"),
+                        FXSafeObject(tv, @"attributedPlaceholder"), tv.accessibilityLabel, tv.accessibilityHint};
+    for (int i = 0; i < 5; i++) {
         NSString *s = FXPlainString(candidates[i]);
         if (s.length) [labels addObject:s];
     }
@@ -187,12 +197,62 @@ static BOOL FXIsCommentBox(UIView *tv) {
     objc_setAssociatedObject(tv, kFXCommentBoxKey, @(comment), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     NSString *key = [NSString stringWithFormat:@"%@|%@", [chain componentsJoinedByString:@">"], vcName];
-    FXStickerLogOnce(key, [NSString stringWithFormat:@"text box %@ comment=%d vc=%@ chain=%@ labels=%@",
-                           NSStringFromClass(tv.class), comment, vcName,
+    FXStickerLogOnce(key, [NSString stringWithFormat:@"text box %@ comment=%d delegate=%@ vc=%@ chain=%@ labels=%@",
+                           NSStringFromClass(tv.class), comment, delegateName, vcName,
                            [chain componentsJoinedByString:@">"],
                            FXShort([labels componentsJoinedByString:@" | "], 60)]);
     if (comment) FXLogComposerControls(tv, key);
     return comment;
+}
+
+#pragma mark - Nút sticker thật của Facebook
+
+/// Chip đặc biệt cuối thanh: mở bảng sticker của Facebook.
+static NSString *const kFXOpenStickerChip = @"Sticker 🔎";
+static __weak id gStickerButtonController;   // FBCommentComposerStickerButtonComponentController đang hiển thị
+static IMP oStickerDidMount, oStickerWillUnmount;
+static FXHookRecord *gStickerRecord;
+
+static void FXTryHookStickerButton(void) {
+    if (oStickerDidMount) return;
+    Class cls = NSClassFromString(@"FBCommentComposerStickerButtonComponentController");
+    if (!cls) { gStickerRecord.state = FXHookStateMissingClass; return; }
+    SEL mountSel = NSSelectorFromString(@"didMount");
+    SEL unmountSel = NSSelectorFromString(@"willUnmount");
+    if (![cls instancesRespondToSelector:NSSelectorFromString(@"didReceiveTap:")]) {
+        gStickerRecord.state = FXHookStateMissingMethod;
+        return;
+    }
+    oStickerDidMount = FXSwizzle(cls, mountSel, imp_implementationWithBlock(^(id self) {
+        gStickerButtonController = self;
+        if (oStickerDidMount) ((void (*)(id, SEL))oStickerDidMount)(self, mountSel);
+    }));
+    oStickerWillUnmount = FXSwizzle(cls, unmountSel, imp_implementationWithBlock(^(id self) {
+        if (gStickerButtonController == self) gStickerButtonController = nil;
+        if (oStickerWillUnmount) ((void (*)(id, SEL))oStickerWillUnmount)(self, unmountSel);
+    }));
+    gStickerRecord.state = oStickerDidMount ? FXHookStateInstalled : FXHookStateMissingMethod;
+    FXLog(@"sticker: sticker button hook %@", oStickerDidMount ? @"installed" : @"missing didMount");
+}
+
+static BOOL FXCanOpenStickerTray(void) {
+    return gStickerButtonController != nil;
+}
+
+static void FXOpenStickerTray(void) {
+    id ctl = gStickerButtonController;
+    SEL tapSel = NSSelectorFromString(@"didReceiveTap:");
+    if (!ctl || ![ctl respondsToSelector:tapSel]) {
+        FXStickerLogOnce(@"open.none", @"open sticker tray: no mounted sticker button controller");
+        return;
+    }
+    // Đoán: tham số là component gửi tap, controller không dùng tới. Ghi log để xác nhận trên máy.
+    FXStickerLogOnce(@"open.call", [NSString stringWithFormat:@"open sticker tray via %@ -didReceiveTap:", NSStringFromClass([ctl class])]);
+    @try {
+        ((void (*)(id, SEL, id))objc_msgSend)(ctl, tapSel, nil);
+    } @catch (NSException *e) {
+        FXStickerLogOnce(@"open.exc", [NSString stringWithFormat:@"open sticker tray failed: %@", e.reason]);
+    }
 }
 
 #pragma mark - Thanh gợi ý
@@ -260,7 +320,10 @@ static void FXStickerInsert(UIView *tv, NSString *item, NSString *intent);
 }
 
 - (void)fx_tap:(UIButton *)b {
-    if (b.tag >= 0 && (NSUInteger)b.tag < _items.count) FXStickerInsert(self.target, _items[(NSUInteger)b.tag], self.intent);
+    if (b.tag < 0 || (NSUInteger)b.tag >= _items.count) return;
+    NSString *item = _items[(NSUInteger)b.tag];
+    if ([item isEqualToString:kFXOpenStickerChip]) { FXOpenStickerTray(); return; }
+    FXStickerInsert(self.target, item, self.intent);
 }
 
 @end
@@ -342,6 +405,7 @@ static void FXStickerUpdate(UIView *tv) {
         if (!items) items = FXStickerSuggestionsForIntent(@"quick");
     }
     if (!items) { FXStickerHide(); return; }
+    if (isComment && FXCanOpenStickerTray()) items = [items arrayByAddingObject:kFXOpenStickerChip];
     FXStickerLogOnce([@"intent." stringByAppendingString:intent], [NSString stringWithFormat:@"show %@ (%lu chips)", intent, (unsigned long)items.count]);
     FXStickerShow(tv, intent, items);
 }
@@ -392,5 +456,9 @@ void FXInstallStickerSuggest(void) {
     [nc addObserverForName:FXPrefsChangedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         if (!FXPrefBool(FXKeyStickerSuggest)) FXStickerHide();
     }];
+    gStickerRecord = FXRecordHook(FXKeyStickerSuggest, @"FBCommentComposerStickerButtonComponentController", @"didMount", @"sticker",
+                                  FXHookStatePending, nil);
+    FXTryHookStickerButton();
+    FXOnImagesAdded(^{ FXTryHookStickerButton(); });
     FXLog(@"sticker: installed (enabled=%d, anyBox=%d)", FXPrefBool(FXKeyStickerSuggest), FXPrefBool(FXKeyStickerAnyBox));
 }
