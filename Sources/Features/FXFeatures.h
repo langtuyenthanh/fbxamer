@@ -40,6 +40,11 @@ FOUNDATION_EXPORT void FXInstallLikeConfirm(void);
 /// Ghi log chuỗi view dưới ngón tay khi bật "Ghi log thao tác chạm".
 FOUNDATION_EXPORT void FXLogTapTarget(UIView *view);
 
+// Gợi ý emoji/kaomoji + câu bình luận vui theo nội dung bài đang hiển thị (FXCommentSuggest.m).
+/// Tối đa 8 chuỗi: emoji/kaomoji trước, câu bình luận sau. nil nếu tắt. Chỉ gọi trên main thread.
+/// Thanh gợi ý tìm hàm này bằng dlsym(RTLD_DEFAULT, "FXCommentContextSuggestions").
+FOUNDATION_EXPORT NSArray<NSString *> *FXCommentContextSuggestions(UIView *composer);
+
 // Sideload: keychain access group + app group container (giữ đăng nhập sau khi tắt app).
 FOUNDATION_EXPORT void FXInstallSideloadFix(void);
 

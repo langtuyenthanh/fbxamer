@@ -38,6 +38,7 @@ Xem story ẩn danh, chặn quảng cáo, tải video Reels, giữ đăng nhập
 | 🧪 | Ẩn bài viết gợi ý (từ trang/người bạn chưa theo dõi). |
 | 🧪 | Ẩn ô **"Bạn đang nghĩ gì?"**. |
 | ✅ | **Hỏi trước khi thích** bài viết, video, Reels, tránh bấm nhầm. |
+| 🧪 | **Gợi ý theo nội dung bài viết**: mở ô bình luận là có emoji/kaomoji và câu bình luận vui hợp với bài (chạy trên máy, không gửi nội dung đi đâu). |
 | ❌ | Ẩn khay story trên bảng tin. (lần đầu chưa ẩn được, kéo dần xuống thì ko gặp nữa |
 
 ### Tải xuống

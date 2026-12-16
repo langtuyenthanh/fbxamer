@@ -28,6 +28,7 @@ static NSUserDefaults *FXDefaults(void) {
             FXKeyHideComposer: @NO,
             FXKeyHideStoriesTray: @NO,
             FXKeyLikeConfirm: @YES,
+            FXKeyCommentSuggest: @YES,
             FXKeyLogTaps: @NO,
             FXKeyAutoClearCache: @NO,
             FXKeyWelcomeShown: @NO,
