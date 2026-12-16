@@ -38,6 +38,7 @@ Hook đã xác nhận bằng class-dump. Cột "Trạng thái" ghi mức đã ki
 | Hỏi trước khi thích | `CKComponentGestureActionForwarder -handleGesture:`, `UIControl -sendAction:to:forEvent:`; nhận diện nút Thích theo tên class/component/nhãn trợ năng | Có hook (chưa thử trên máy; dùng *Ghi log thao tác chạm* để dò nếu chưa bắt được) |
 | Quảng cáo trong Reels | Section "Sponsored" của pool Reels/Video (`FBReelsAdsUnifiedRanker`, `FBCSROneSignalDataModelRanker`) — cùng cơ chế chặn từ nguồn | Đã thấy chặn trong log |
 | PYMK, băng chuyền Reels, bài gợi ý | Lọc từng bài ở `_isWrappedModelAvailableToVend:` theo `category` + tên loại GraphQL của `node` (`PaginatedPeopleYouMayKnowFeedUnit`, `ShowcaseFeedUnit`/`FB_SHORTS`); section "Shorts" = Reels. Log `feed kind: …`, `feed filter: …` | PYMK, Reels: đã thử trên máy. Bài gợi ý: chưa xác nhận. `FBShortsMidCardFeedUnit` chưa lọc |
+| Gợi ý theo nội dung bài viết | Không hook. `FXCommentContextSuggestions(composer)` quét chữ đang hiển thị (UILabel/UITextView/nhãn trợ năng view `…Text…`), chấm điểm chủ đề từ khoá trên máy; thanh gợi ý của `FXStickerSuggest.m` gọi qua `dlsym` khi ô bình luận vừa mở | Chưa build, chưa thử trên máy |
 | Khay story | — | **Chưa hỗ trợ** trên 589 |
 
 ## Ẩn danh story hoạt động thế nào
@@ -114,6 +115,7 @@ theo tính năng:
 | `reels button:` | Nút tải Reels | `Features/FXReelsButton.m` |
 | `download resolve:` | Tải video/story | `Features/FXDownload.m` |
 | `[tap]`, `[tap-ctl]` | Ghi log thao tác chạm, hỏi trước khi thích | `Features/FXLikeConfirm.m` |
+| `comment suggest:` | Gợi ý theo nội dung bài viết (chỉ số lượng chữ và chủ đề, không có nội dung) | `Features/FXCommentSuggest.m` |
 | `keychain access group` | Giữ đăng nhập | `Features/FXSideloadFix.m` |
 | `[net]` | Log GraphQL, NetGuard | `Features/FXSeenNetGuard.m` |
 

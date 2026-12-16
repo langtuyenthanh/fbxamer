@@ -147,6 +147,7 @@ static NSString *FXScanClasses(void) {
             [FXRow toggle:FXKeyHideComposer],
             [FXRow toggle:FXKeyHideStoriesTray],
             [FXRow toggle:FXKeyLikeConfirm],
+            [FXRow toggle:FXKeyCommentSuggest],
             [FXRow toggle:FXKeyAutoClearCache],
             [FXRow action:@"ClearCache" block:^(UITableViewCell *cell) {
                 unsigned long long n = FXClearCache();
