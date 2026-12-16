@@ -21,6 +21,8 @@
 #define FXKeyHideComposer     @"hideComposer"
 #define FXKeyHideStoriesTray  @"hideStoriesTray"
 #define FXKeyLikeConfirm      @"likeConfirm"
+#define FXKeyStickerSuggest  @"stickerSuggest"   // gợi ý emoji/sticker khi gõ bình luận
+#define FXKeyStickerAnyBox   @"stickerAnyBox"    // gợi ý ở mọi ô nhập chữ (khi ô bình luận chưa được nhận ra)
 #define FXKeyAutoClearCache   @"autoClearCache"
 #define FXKeyLogTaps          @"logTaps"          // ghi log chuỗi view dưới ngón tay (dò nút Thích…)
 

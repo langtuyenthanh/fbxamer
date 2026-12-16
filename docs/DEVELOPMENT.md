@@ -38,6 +38,7 @@ Hook đã xác nhận bằng class-dump. Cột "Trạng thái" ghi mức đã ki
 | Hỏi trước khi thích | `CKComponentGestureActionForwarder -handleGesture:`, `UIControl -sendAction:to:forEvent:`; nhận diện nút Thích theo tên class/component/nhãn trợ năng | Có hook (chưa thử trên máy; dùng *Ghi log thao tác chạm* để dò nếu chưa bắt được) |
 | Quảng cáo trong Reels | Section "Sponsored" của pool Reels/Video (`FBReelsAdsUnifiedRanker`, `FBCSROneSignalDataModelRanker`) — cùng cơ chế chặn từ nguồn | Đã thấy chặn trong log |
 | PYMK, băng chuyền Reels, bài gợi ý | Lọc từng bài ở `_isWrappedModelAvailableToVend:` theo `category` + tên loại GraphQL của `node` (`PaginatedPeopleYouMayKnowFeedUnit`, `ShowcaseFeedUnit`/`FB_SHORTS`); section "Shorts" = Reels. Log `feed kind: …`, `feed filter: …` | PYMK, Reels: đã thử trên máy. Bài gợi ý: chưa xác nhận. `FBShortsMidCardFeedUnit` chưa lọc |
+| Gợi ý emoji khi bình luận | Không swizzle: nghe `UITextView`/`UITextField` …DidBeginEditing/DidChange; ô bình luận nhận theo tên class chuỗi view cha/view controller (`comment`, `reply`), placeholder/nhãn trợ năng (`bình luận`, `trả lời`). Chèn bằng `-insertText:`. Gợi ý theo nội dung bài lấy từ `FXCommentContextSuggestions` (nếu có) qua `dlsym`. Chưa chèn sticker/GIF thật của Facebook | **Đang thử nghiệm** (chưa build, chưa thử trên máy) |
 | Khay story | — | **Chưa hỗ trợ** trên 589 |
 
 ## Ẩn danh story hoạt động thế nào
@@ -114,6 +115,7 @@ theo tính năng:
 | `reels button:` | Nút tải Reels | `Features/FXReelsButton.m` |
 | `download resolve:` | Tải video/story | `Features/FXDownload.m` |
 | `[tap]`, `[tap-ctl]` | Ghi log thao tác chạm, hỏi trước khi thích | `Features/FXLikeConfirm.m` |
+| `sticker:` | Gợi ý emoji khi bình luận (`text box … comment=…` cho biết ô có được nhận là ô bình luận; `controls near …` liệt kê nút quanh ô để tìm nút sticker/GIF) | `Features/FXStickerSuggest.m` |
 | `keychain access group` | Giữ đăng nhập | `Features/FXSideloadFix.m` |
 | `[net]` | Log GraphQL, NetGuard | `Features/FXSeenNetGuard.m` |
 
